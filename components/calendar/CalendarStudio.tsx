@@ -2261,6 +2261,9 @@ export default function CalendarStudio() {
   );
   const [sceneImage, setSceneImage] = useState<HTMLImageElement | null>(null);
   const [aiPrompt, setAiPrompt] = useState("");
+  const [activeQuickPromptId, setActiveQuickPromptId] = useState<string | null>(
+    null
+  );
   const [aiGenerationType, setAiGenerationType] = useState<"artwork" | "scene">(
     "artwork"
   );
@@ -2705,6 +2708,7 @@ export default function CalendarStudio() {
     setAiPrompt(
       language === "fr" ? suggestion.promptFr : suggestion.promptEn
     );
+    setActiveQuickPromptId(suggestion.id);
     setAiGenerationType(suggestion.kind);
     setAiRenderStyle(suggestion.style);
     if (suggestion.format) {
@@ -2713,6 +2717,15 @@ export default function CalendarStudio() {
     }
     setError(null);
     setGenerationNotice(null);
+  };
+
+  const handleRandomQuickPrompt = () => {
+    const alternatives = aiQuickPrompts.filter(
+      (suggestion) => suggestion.id !== activeQuickPromptId
+    );
+    const choices = alternatives.length > 0 ? alternatives : aiQuickPrompts;
+    const suggestion = choices[Math.floor(Math.random() * choices.length)];
+    if (suggestion) handleQuickPromptSelect(suggestion);
   };
 
   const captureProjectState = (): CalendarProjectState => ({
@@ -4538,7 +4551,10 @@ export default function CalendarStudio() {
             <textarea
               value={aiPrompt}
               maxLength={500}
-              onChange={(event) => setAiPrompt(event.target.value)}
+              onChange={(event) => {
+                setAiPrompt(event.target.value);
+                setActiveQuickPromptId(null);
+              }}
               placeholder={
                 language === "fr"
                   ? "Ex. intérieur moderne, lumière douce, bois clair et plantes"
@@ -4549,9 +4565,26 @@ export default function CalendarStudio() {
             />
           </label>
           <div>
-            <p className="mb-1.5 text-xs font-medium text-stone-600">
-              {language === "fr" ? "Suggestions de prompts rapides" : "Quick prompt suggestions"}
-            </p>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-stone-600">
+                {language === "fr"
+                  ? "Suggestions de prompts rapides"
+                  : "Quick prompt suggestions"}
+              </p>
+              <button
+                type="button"
+                onClick={handleRandomQuickPrompt}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-violet-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-violet-900 transition hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                aria-label={
+                  language === "fr"
+                    ? "Choisir un prompt aléatoire différent du précédent"
+                    : "Choose a random prompt different from the previous one"
+                }
+              >
+                <Icon icon="mdi:shuffle-variant" className="h-3.5 w-3.5" />
+                {language === "fr" ? "Prompt aléatoire" : "Random prompt"}
+              </button>
+            </div>
             <div className="grid grid-cols-2 gap-1.5">
               {aiQuickPrompts.map((suggestion) => {
                 const label =
