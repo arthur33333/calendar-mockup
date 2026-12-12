@@ -3,7 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 
-type PresentationMode = "month" | "spread" | "pack";
+type PresentationMode =
+  | "month"
+  | "spread"
+  | "pack"
+  | "wall"
+  | "desk"
+  | "year"
+  | "week";
 type CalendarStyle = "botanical" | "terracotta" | "midnight";
 
 const modes: {
@@ -29,6 +36,30 @@ const modes: {
     title: "Pack de présentation",
     description: "Trois pages en composition",
     icon: "mdi:layers-triple-outline",
+  },
+  {
+    id: "wall",
+    title: "Calendrier mural",
+    description: "Visuel, grille mensuelle et reliure",
+    icon: "mdi:calendar-cursor",
+  },
+  {
+    id: "desk",
+    title: "Calendrier de bureau",
+    description: "Format chevalet posé sur son support",
+    icon: "mdi:desk",
+  },
+  {
+    id: "year",
+    title: "Vue annuelle (12 mois)",
+    description: "Les douze mois sur une seule page",
+    icon: "mdi:calendar-multiselect",
+  },
+  {
+    id: "week",
+    title: "Semainier / Agenda",
+    description: "Une semaine et ses espaces quotidiens",
+    icon: "mdi:notebook-outline",
   },
 ];
 
