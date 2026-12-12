@@ -777,15 +777,15 @@ module.exports = (sourcePath)=>({
 
   function requireInlinedChunk(chunkPath) {
     switch(chunkPath) {
-      case "server/chunks/ssr/35bd5_@iconify_react_dist_iconify_70014894.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/35bd5_@iconify_react_dist_iconify_70014894.js");
+      case "server/chunks/ssr/37518_next_dist_6e0bbac1._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/37518_next_dist_6e0bbac1._.js");
+      case "server/chunks/ssr/37518_next_dist_6f39fab8._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/37518_next_dist_6f39fab8._.js");
       case "server/chunks/ssr/37518_next_dist_851baf76._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/37518_next_dist_851baf76._.js");
-      case "server/chunks/ssr/37518_next_dist_bb3bfecc._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/37518_next_dist_bb3bfecc._.js");
       case "server/chunks/ssr/37518_next_dist_client_components_builtin_forbidden_cb217a9d.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/37518_next_dist_client_components_builtin_forbidden_cb217a9d.js");
       case "server/chunks/ssr/37518_next_dist_client_components_eb215114._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/37518_next_dist_client_components_eb215114._.js");
       case "server/chunks/ssr/37518_next_dist_esm_build_templates_app-page_857c1c61.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/37518_next_dist_esm_build_templates_app-page_857c1c61.js");
       case "server/chunks/ssr/[root-of-the-server]__09761b3f._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__09761b3f._.js");
       case "server/chunks/ssr/[root-of-the-server]__634d94e1._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__634d94e1._.js");
-      case "server/chunks/ssr/[root-of-the-server]__897efb7d._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__897efb7d._.js");
+      case "server/chunks/ssr/[root-of-the-server]__67bddbce._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__67bddbce._.js");
       case "server/chunks/ssr/[root-of-the-server]__a9b01c4a._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__a9b01c4a._.js");
       case "server/chunks/ssr/[root-of-the-server]__e5d1d0cf._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__e5d1d0cf._.js");
       case "server/chunks/ssr/[turbopack]_runtime.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[turbopack]_runtime.js");
@@ -793,7 +793,7 @@ module.exports = (sourcePath)=>({
       case "server/chunks/ssr/_da747ab0._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/_da747ab0._.js");
       case "server/chunks/ssr/_next-internal_server_app__not-found_page_actions_554ec2bf.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/_next-internal_server_app__not-found_page_actions_554ec2bf.js");
       case "server/chunks/ssr/app_b9b1292a._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/app_b9b1292a._.js");
-      case "server/chunks/ssr/node_modules__pnpm_01c2fae6._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/node_modules__pnpm_01c2fae6._.js");
+      case "server/chunks/ssr/node_modules__pnpm_2edd1e82._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/node_modules__pnpm_2edd1e82._.js");
       case "server/chunks/ssr/37518_next_dist_58a33723._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/37518_next_dist_58a33723._.js");
       case "server/chunks/ssr/[root-of-the-server]__d69eedd4._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__d69eedd4._.js");
       case "server/chunks/ssr/_next-internal_server_app__global-error_page_actions_75761787.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/_next-internal_server_app__global-error_page_actions_75761787.js");
@@ -803,13 +803,14 @@ module.exports = (sourcePath)=>({
       case "server/chunks/_next-internal_server_app_favicon_ico_route_actions_353150a5.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/_next-internal_server_app_favicon_ico_route_actions_353150a5.js");
       case "server/chunks/ssr/37518_next_dist_client_components_builtin_global-error_3c4e9eb6.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/37518_next_dist_client_components_builtin_global-error_3c4e9eb6.js");
       case "server/chunks/ssr/37518_next_dist_client_components_builtin_unauthorized_0c6f9cdf.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/37518_next_dist_client_components_builtin_unauthorized_0c6f9cdf.js");
-      case "server/chunks/ssr/[root-of-the-server]__a4f17fd6._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__a4f17fd6._.js");
+      case "server/chunks/ssr/37518_next_dist_server_route-modules_app-page_vendored_ssr_react-dom_c50c36de.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/37518_next_dist_server_route-modules_app-page_vendored_ssr_react-dom_c50c36de.js");
+      case "server/chunks/ssr/[root-of-the-server]__bfc531a4._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__bfc531a4._.js");
       case "server/chunks/ssr/[root-of-the-server]__d9b96d6b._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__d9b96d6b._.js");
       case "server/chunks/ssr/[root-of-the-server]__e55abc15._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__e55abc15._.js");
       case "server/chunks/ssr/[root-of-the-server]__f7511f5c._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__f7511f5c._.js");
+      case "server/chunks/ssr/_7ba2134c._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/_7ba2134c._.js");
       case "server/chunks/ssr/_e6c8050d._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/_e6c8050d._.js");
       case "server/chunks/ssr/_next-internal_server_app_page_actions_39d4fc33.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/_next-internal_server_app_page_actions_39d4fc33.js");
-      case "server/chunks/ssr/components_calendar_CalendarStudio_tsx_b90a5467._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/components_calendar_CalendarStudio_tsx_b90a5467._.js");
       case "server/chunks/ssr/[root-of-the-server]__28d55663._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/[root-of-the-server]__28d55663._.js");
       case "server/chunks/ssr/_6ad0fb83._.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/_6ad0fb83._.js");
       case "server/chunks/ssr/_next-internal_server_app_templates_page_actions_871a2c2f.js": return require("/workspaces/calendar-mockup/.open-next/server-functions/default/.next/server/chunks/ssr/_next-internal_server_app_templates_page_actions_871a2c2f.js");

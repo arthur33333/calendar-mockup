@@ -22,7 +22,6 @@ const Footer = () => {
             <div className="flex items-center gap-4">
               <Link
                 href="/#studio"
-                target="_blank"
                 className="text-gray-500 transition-colors hover:text-emerald-800"
                 aria-label="Créer un calendrier"
               >

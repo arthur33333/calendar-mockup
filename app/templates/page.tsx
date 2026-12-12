@@ -20,6 +20,30 @@ const presentations = [
     description:
       "Composez un aperçu éditorial de trois mois superposés, prêt à partager.",
   },
+  {
+    icon: "mdi:calendar-month-outline",
+    title: "Calendrier mural",
+    description:
+      "Affichez votre photo au-dessus de la grille mensuelle, avec une reliure à spirale et une accroche murale.",
+  },
+  {
+    icon: "mdi:desk-lamp",
+    title: "Calendrier de bureau",
+    description:
+      "Mettez en scène votre calendrier au format chevalet, avec un support posé sur une table.",
+  },
+  {
+    icon: "mdi:calendar-multiselect",
+    title: "Vue annuelle (12 mois)",
+    description:
+      "Consultez les douze mois de l’année choisie sur une seule page d’ensemble.",
+  },
+  {
+    icon: "mdi:notebook-outline",
+    title: "Semainier / Agenda",
+    description:
+      "Organisez une semaine complète avec une colonne et des lignes pour chaque journée.",
+  },
 ];
 
 export default function PresentationsPage() {
@@ -40,7 +64,7 @@ export default function PresentationsPage() {
           </p>
         </div>
 
-        <div className="grid gap-5 md:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {presentations.map((presentation) => (
             <article
               key={presentation.title}

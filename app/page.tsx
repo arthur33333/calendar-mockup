@@ -4,7 +4,7 @@ import CalendarStudio from "@/components/calendar/CalendarStudio";
 const benefits = [
   {
     icon: "mdi:brush-variant",
-    label: "Trois mises en page",
+    label: "Sept mises en page",
   },
   {
     icon: "mdi:shield-lock-outline",

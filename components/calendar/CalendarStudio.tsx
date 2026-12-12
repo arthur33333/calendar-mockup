@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
+import Image from "next/image";
+import { calendarVisuals } from "@/lib/calendarVisuals";
 
 type PresentationMode =
   | "month"
@@ -666,14 +668,19 @@ export default function CalendarStudio() {
   const [month, setMonth] = useState(0);
   const [title, setTitle] = useState("Mon calendrier");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [selectedVisualId, setSelectedVisualId] = useState<string | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
   const style = styles.find((item) => item.id === styleId) ?? styles[0];
+  const selectedVisual = calendarVisuals.find(
+    (visual) => visual.id === selectedVisualId
+  );
+  const imageSourceUrl = imageUrl ?? selectedVisual?.src ?? null;
 
   useEffect(() => {
-    if (!imageUrl) return;
+    if (!imageSourceUrl) return;
 
     let active = true;
     const nextImage = new window.Image();
@@ -681,14 +688,14 @@ export default function CalendarStudio() {
       if (active) setImage(nextImage);
     };
     nextImage.onerror = () => {
-      if (active) setError("Impossible de lire cette image.");
+      if (active) setError("Impossible de charger le visuel sélectionné.");
     };
-    nextImage.src = imageUrl;
+    nextImage.src = imageSourceUrl;
 
     return () => {
       active = false;
     };
-  }, [imageUrl]);
+  }, [imageSourceUrl]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -720,7 +727,16 @@ export default function CalendarStudio() {
     }
 
     setImage(null);
+    setSelectedVisualId(null);
     setImageUrl(URL.createObjectURL(file));
+    event.target.value = "";
+  };
+
+  const handleVisualSelect = (visualId: string) => {
+    setError(null);
+    setImage(null);
+    setImageUrl(null);
+    setSelectedVisualId(visualId);
   };
 
   const handleExport = () => {
@@ -877,13 +893,59 @@ export default function CalendarStudio() {
           </div>
         </fieldset>
 
+        <fieldset>
+          <legend className="text-sm font-semibold text-stone-800">
+            Visuels intégrés
+          </legend>
+          <p className="mb-3 mt-1 text-xs text-stone-500">
+            Choisissez une illustration, ou importez votre propre image.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            {calendarVisuals.map((visual) => (
+              <button
+                key={visual.id}
+                type="button"
+                onClick={() => handleVisualSelect(visual.id)}
+                aria-label={`Utiliser le visuel ${visual.name}`}
+                aria-pressed={selectedVisualId === visual.id}
+                className={`group overflow-hidden rounded-xl border text-left transition ${
+                  selectedVisualId === visual.id
+                    ? "border-emerald-700 ring-2 ring-emerald-200"
+                    : "border-stone-200 hover:border-emerald-400"
+                }`}
+              >
+                <span className="relative block aspect-[3/2] overflow-hidden bg-stone-100">
+                  <Image
+                    src={visual.src}
+                    alt=""
+                    width={360}
+                    height={240}
+                    unoptimized
+                    className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                  />
+                  {selectedVisualId === visual.id && (
+                    <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-800 text-white shadow">
+                      <Icon icon="mdi:check" className="h-4 w-4" />
+                    </span>
+                  )}
+                </span>
+                <span className="block truncate px-2 py-1.5 text-xs font-medium text-stone-700">
+                  {visual.name}
+                </span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
         <div>
           <label
             htmlFor="calendar-image"
             className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 px-4 py-4 text-sm font-medium text-stone-700 transition hover:border-emerald-600 hover:bg-emerald-50"
           >
             <Icon icon="mdi:image-plus-outline" className="h-5 w-5" />
-            {imageUrl ? "Remplacer le visuel" : "Ajouter un visuel"}
+            {imageUrl || selectedVisualId
+              ? "Importer un visuel personnalisé"
+              : "Ajouter un visuel personnalisé"}
           </label>
           <input
             id="calendar-image"
