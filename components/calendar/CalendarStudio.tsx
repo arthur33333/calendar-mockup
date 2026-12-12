@@ -18,6 +18,19 @@ type PresentationMode =
   | "year"
   | "week";
 type CalendarStyle = "botanical" | "terracotta" | "midnight";
+type CalendarLanguage = "fr" | "en";
+type WeekStartsOn = 0 | 1;
+
+interface CalendarEvent {
+  id: string;
+  date: string;
+  label: string;
+}
+
+interface CalendarHoliday {
+  date: string;
+  label: string;
+}
 
 const modes: {
   id: PresentationMode;
@@ -107,14 +120,110 @@ const styles: {
   },
 ];
 
-const monthNames = Array.from({ length: 12 }, (_, month) =>
-  new Intl.DateTimeFormat("fr-FR", { month: "long" }).format(
-    new Date(2027, month, 1)
-  )
-);
-const weekdays = ["L", "M", "M", "J", "V", "S", "D"];
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+function localeTag(language: CalendarLanguage): string {
+  return language === "fr" ? "fr-FR" : "en-US";
+}
+
+function getMonthNames(language: CalendarLanguage): string[] {
+  return Array.from({ length: 12 }, (_, month) =>
+    new Intl.DateTimeFormat(localeTag(language), { month: "long" }).format(
+      new Date(2027, month, 1)
+    )
+  );
+}
+
+function getWeekdayNames(
+  language: CalendarLanguage,
+  weekStartsOn: WeekStartsOn,
+  narrow = false
+): string[] {
+  return Array.from({ length: 7 }, (_, index) => {
+    const weekdayOffset = weekStartsOn === 0 ? index : index + 1;
+    return new Intl.DateTimeFormat(localeTag(language), {
+      weekday: narrow ? "narrow" : "short",
+    })
+      .format(new Date(2024, 0, 7 + weekdayOffset))
+      .replace(".", "")
+      .toLocaleUpperCase(localeTag(language));
+  });
+}
+
+function dateKey(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function getFranceHolidays(
+  year: number,
+  language: CalendarLanguage
+): CalendarHoliday[] {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const easterMonth = Math.floor((h + l - 7 * m + 114) / 31) - 1;
+  const easterDay = ((h + l - 7 * m + 114) % 31) + 1;
+  const easter = new Date(year, easterMonth, easterDay);
+  const moveEaster = (offset: number) => {
+    const date = new Date(easter);
+    date.setDate(date.getDate() + offset);
+    return dateKey(date.getFullYear(), date.getMonth(), date.getDate());
+  };
+  const frenchNames = [
+    ["Jour de l’an", "New Year’s Day"],
+    ["Lundi de Pâques", "Easter Monday"],
+    ["Fête du Travail", "Labour Day"],
+    ["Victoire 1945", "Victory in Europe Day"],
+    ["Ascension", "Ascension Day"],
+    ["Lundi de Pentecôte", "Whit Monday"],
+    ["Fête nationale", "Bastille Day"],
+    ["Assomption", "Assumption Day"],
+    ["Toussaint", "All Saints’ Day"],
+    ["Armistice 1918", "Armistice Day"],
+    ["Noël", "Christmas Day"],
+  ];
+  const fixedDates = [
+    [0, 1],
+    [4, 1],
+    [4, 8],
+    [6, 14],
+    [7, 15],
+    [10, 1],
+    [10, 11],
+    [11, 25],
+  ];
+  const movableDates = [
+    moveEaster(1),
+    moveEaster(39),
+    moveEaster(50),
+  ];
+  const labels = language === "fr" ? 0 : 1;
+
+  return [
+    { date: dateKey(year, 0, 1), label: frenchNames[0][labels] },
+    { date: movableDates[0], label: frenchNames[1][labels] },
+    ...fixedDates.slice(1, 3).map(([month, day], index) => ({
+      date: dateKey(year, month, day),
+      label: frenchNames[index + 2][labels],
+    })),
+    { date: movableDates[1], label: frenchNames[4][labels] },
+    { date: movableDates[2], label: frenchNames[5][labels] },
+    ...fixedDates.slice(3).map(([month, day], index) => ({
+      date: dateKey(year, month, day),
+      label: frenchNames[index + 6][labels],
+    })),
+  ];
+}
 
 interface CalendarCanvasOptions {
   mode: PresentationMode;
@@ -123,6 +232,11 @@ interface CalendarCanvasOptions {
   year: number;
   month: number;
   title: string;
+  language: CalendarLanguage;
+  weekStartsOn: WeekStartsOn;
+  events: CalendarEvent[];
+  showHolidays: boolean;
+  holidays: CalendarHoliday[];
 }
 
 function roundedRect(
@@ -206,36 +320,121 @@ function drawMonthGrid(
   x: number,
   y: number,
   width: number,
-  year: number,
   month: number,
-  palette: CalendarCanvasOptions["style"],
+  options: CalendarCanvasOptions,
   compact = false
 ) {
+  const { year, style: palette, language, weekStartsOn, events, holidays } =
+    options;
   const cellWidth = width / 7;
-  const headerSize = compact ? 15 : 19;
-  const dateSize = compact ? 17 : 21;
-  const rowHeight = compact ? 30 : 39;
-  const firstDay = (new Date(year, month, 1).getDay() + 6) % 7;
+  const headerSize = compact
+    ? Math.max(8, Math.min(15, cellWidth * 0.29))
+    : 19;
+  const dateSize = compact
+    ? Math.max(9, Math.min(17, cellWidth * 0.32))
+    : 21;
+  const rowHeight = compact
+    ? Math.max(12, Math.min(24, cellWidth * 0.43))
+    : 43;
+  const dateOffset = compact ? headerSize + 8 : 34;
+  const firstDay =
+    (new Date(year, month, 1).getDay() - weekStartsOn + 7) % 7;
   const numberOfDays = new Date(year, month + 1, 0).getDate();
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = `600 ${headerSize}px Arial, sans-serif`;
   ctx.fillStyle = palette.accent;
-  weekdays.forEach((day, index) => {
+  getWeekdayNames(language, weekStartsOn, cellWidth < 29).forEach(
+    (day, index) => {
     ctx.fillText(day, x + cellWidth * (index + 0.5), y);
-  });
+    }
+  );
 
   ctx.font = `${dateSize}px Arial, sans-serif`;
   for (let date = 1; date <= numberOfDays; date += 1) {
     const position = firstDay + date - 1;
     const column = position % 7;
     const row = Math.floor(position / 7);
-    ctx.fillStyle = column > 4 ? palette.accent : palette.ink;
+    const weekday = (weekStartsOn + column) % 7;
+    ctx.fillStyle =
+      weekday === 0 || weekday === 6 ? palette.accent : palette.ink;
+    const dateY = y + dateOffset + row * rowHeight;
     ctx.fillText(
       String(date),
       x + cellWidth * (column + 0.5),
-      y + 34 + row * rowHeight
+      dateY
+    );
+
+    const key = dateKey(year, month, date);
+    const event = events.find((item) => item.date === key);
+    const holiday = holidays.find((item) => item.date === key);
+    if (event || holiday) {
+      ctx.beginPath();
+      ctx.fillStyle = event ? palette.accent : palette.muted;
+      ctx.arc(
+        x + cellWidth * (column + 0.5),
+        dateY + (compact ? dateSize * 0.72 : 14),
+        compact ? 2 : 3.5,
+        0,
+        Math.PI * 2
+      );
+      ctx.fill();
+
+      if (!compact && cellWidth > 44) {
+        ctx.font = "9px Arial, sans-serif";
+        ctx.fillStyle = event ? palette.accent : palette.muted;
+        ctx.fillText(
+          (event?.label ?? holiday?.label ?? "").slice(0, 13),
+          x + cellWidth * (column + 0.5),
+          dateY + 27,
+          cellWidth - 4
+        );
+        ctx.font = `${dateSize}px Arial, sans-serif`;
+      }
+    }
+  }
+}
+
+function drawYearGrid(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  options: CalendarCanvasOptions
+) {
+  const gap = Math.max(8, width * 0.035);
+  const cellWidth = (width - gap * 2) / 3;
+  const cellHeight = height / 4;
+  const monthNames = getMonthNames(options.language);
+
+  for (let month = 0; month < 12; month += 1) {
+    const column = month % 3;
+    const row = Math.floor(month / 3);
+    const cellX = x + column * (cellWidth + gap);
+    const cellY = y + row * cellHeight;
+    const headingSize = Math.max(11, Math.min(18, cellWidth * 0.045));
+    const monthName = monthNames[month];
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = options.style.accent;
+    ctx.font = `600 ${headingSize}px Arial, sans-serif`;
+    ctx.fillText(
+      monthName[0].toLocaleUpperCase(localeTag(options.language)) +
+        monthName.slice(1),
+      cellX,
+      cellY + headingSize
+    );
+    drawMonthGrid(
+      ctx,
+      cellX,
+      cellY + headingSize + 9,
+      cellWidth,
+      month,
+      options,
+      true
     );
   }
 }
@@ -251,6 +450,7 @@ function drawPage(
   showImage: boolean
 ) {
   const { style, image, year, title } = options;
+  const monthNames = getMonthNames(options.language);
   const inset = width * 0.09;
   const contentWidth = width - inset * 2;
 
@@ -268,11 +468,18 @@ function drawPage(
   ctx.textBaseline = "alphabetic";
   ctx.fillStyle = style.accent;
   ctx.font = "600 16px Arial, sans-serif";
-  ctx.fillText(title.toLocaleUpperCase("fr-FR"), x + inset, y + 54);
+  ctx.fillText(title.toLocaleUpperCase(localeTag(options.language)), x + inset, y + 54);
 
   ctx.fillStyle = style.ink;
   ctx.font = `600 ${Math.max(28, width * 0.046)}px Georgia, serif`;
-  ctx.fillText(monthNames[month][0].toLocaleUpperCase("fr-FR") + monthNames[month].slice(1), x + inset, y + 105);
+  const heading =
+    month === -1
+      ? options.language === "fr"
+        ? "Année complète"
+        : "Full year"
+      : monthNames[month][0].toLocaleUpperCase(localeTag(options.language)) +
+        monthNames[month].slice(1);
+  ctx.fillText(heading, x + inset, y + 105);
 
   ctx.textAlign = "right";
   ctx.fillStyle = style.accent;
@@ -280,7 +487,7 @@ function drawPage(
   ctx.fillText(String(year), x + width - inset, y + 104);
 
   const imageY = y + 132;
-  const imageHeight = height * (showImage ? 0.43 : 0.12);
+  const imageHeight = height * (showImage ? (month === -1 ? 0.28 : 0.43) : 0.12);
   if (showImage) {
     if (image) {
       drawImageCover(ctx, image, x + inset, imageY, contentWidth, imageHeight, 10);
@@ -290,21 +497,25 @@ function drawPage(
   }
 
   const gridY = showImage ? imageY + imageHeight + 44 : imageY + 28;
-  drawMonthGrid(
-    ctx,
-    x + inset,
-    gridY,
-    contentWidth,
-    year,
-    month,
-    style,
-    width < 600
-  );
+  if (month === -1) {
+    drawYearGrid(
+      ctx,
+      x + inset,
+      gridY,
+      contentWidth,
+      y + height - 58 - gridY,
+      options
+    );
+  } else {
+    drawMonthGrid(ctx, x + inset, gridY, contentWidth, month, options, width < 600);
+  }
   ctx.textAlign = "center";
   ctx.fillStyle = style.muted;
   ctx.font = "13px Arial, sans-serif";
   ctx.fillText(
-    `${monthNames[month].toLocaleUpperCase("fr-FR")} · ${year}`,
+    month === -1
+      ? String(year)
+      : `${monthNames[month].toLocaleUpperCase(localeTag(options.language))} · ${year}`,
     x + width / 2,
     y + height - 24
   );
@@ -353,28 +564,44 @@ function drawCalendar(
     ctx.textAlign = "left";
     ctx.fillStyle = options.style.accent;
     ctx.font = "600 17px Arial, sans-serif";
-    ctx.fillText(options.title.toLocaleUpperCase("fr-FR"), x + inset, top + 74);
+    ctx.fillText(options.title.toLocaleUpperCase(localeTag(options.language)), x + inset, top + 74);
     ctx.fillStyle = options.style.ink;
     ctx.font = "600 44px Georgia, serif";
-    ctx.fillText(monthNames[options.month], x + inset, top + 144);
+    const monthLabel =
+      options.month === -1
+        ? options.language === "fr"
+          ? "Année complète"
+          : "Full year"
+        : getMonthNames(options.language)[options.month];
+    ctx.fillText(monthLabel, x + inset, top + 144);
     ctx.textAlign = "right";
     ctx.fillStyle = options.style.accent;
     ctx.font = "34px Georgia, serif";
     ctx.fillText(String(options.year), x + pageWidth - inset, top + 142);
-    drawMonthGrid(
-      ctx,
-      x + inset,
-      top + 240,
-      pageWidth - inset * 2,
-      options.year,
-      options.month,
-      options.style
-    );
+    if (options.month === -1) {
+      drawYearGrid(
+        ctx,
+        x + inset,
+        top + 210,
+        pageWidth - inset * 2,
+        pageHeight - 260,
+        options
+      );
+    } else {
+      drawMonthGrid(
+        ctx,
+        x + inset,
+        top + 240,
+        pageWidth - inset * 2,
+        options.month,
+        options
+      );
+    }
     ctx.textAlign = "center";
     ctx.fillStyle = options.style.muted;
     ctx.font = "14px Arial, sans-serif";
     ctx.fillText(
-      "UNE ANNÉE À VOTRE IMAGE",
+      options.language === "fr" ? "UNE ANNÉE À VOTRE IMAGE" : "A YEAR, YOUR WAY",
       x + pageWidth / 2,
       top + pageHeight - 34
     );
@@ -490,7 +717,7 @@ function drawCalendar(
     ctx.textAlign = "center";
     ctx.fillStyle = options.style.accent;
     ctx.font = "600 18px Arial, sans-serif";
-    ctx.fillText(options.title.toLocaleUpperCase("fr-FR"), 800, 112);
+    ctx.fillText(options.title.toLocaleUpperCase(localeTag(options.language)), 800, 112);
     ctx.fillStyle = options.style.ink;
     ctx.font = "600 48px Georgia, serif";
     ctx.fillText(String(options.year), 800, 174);
@@ -507,35 +734,14 @@ function drawCalendar(
       );
     }
 
-    const columnGap = 54;
-    const rowGap = 25;
-    const cellWidth = (pageWidth - inset * 2 - columnGap * 2) / 3;
-    const cellHeight = 185;
-    for (let monthIndex = 0; monthIndex < 12; monthIndex += 1) {
-      const column = monthIndex % 3;
-      const row = Math.floor(monthIndex / 3);
-      const x = pageX + inset + column * (cellWidth + columnGap);
-      const y = pageY + 205 + row * (cellHeight + rowGap);
-      ctx.textAlign = "left";
-      ctx.fillStyle = options.style.accent;
-      ctx.font = "600 18px Arial, sans-serif";
-      ctx.fillText(
-        monthNames[monthIndex][0].toLocaleUpperCase("fr-FR") +
-          monthNames[monthIndex].slice(1),
-        x,
-        y
-      );
-      drawMonthGrid(
-        ctx,
-        x,
-        y + 28,
-        cellWidth,
-        options.year,
-        monthIndex,
-        options.style,
-        true
-      );
-    }
+    drawYearGrid(
+      ctx,
+      pageX + inset,
+      pageY + 205,
+      pageWidth - inset * 2,
+      pageHeight - 250,
+      options
+    );
     return;
   }
 
@@ -557,17 +763,25 @@ function drawCalendar(
     ctx.textAlign = "left";
     ctx.fillStyle = options.style.accent;
     ctx.font = "600 17px Arial, sans-serif";
-    ctx.fillText(options.title.toLocaleUpperCase("fr-FR"), pageX + inset, pageY + 58);
+    ctx.fillText(options.title.toLocaleUpperCase(localeTag(options.language)), pageX + inset, pageY + 58);
     ctx.fillStyle = options.style.ink;
     ctx.font = "600 42px Georgia, serif";
-    ctx.fillText("Ma semaine", pageX + inset, pageY + 112);
+    ctx.fillText(
+      options.language === "fr" ? "Ma semaine" : "My week",
+      pageX + inset,
+      pageY + 112
+    );
 
-    const startDate = new Date(options.year, options.month, 1);
-    startDate.setDate(startDate.getDate() - ((startDate.getDay() + 6) % 7));
+    const activeMonth = options.month === -1 ? 0 : options.month;
+    const startDate = new Date(options.year, activeMonth, 1);
+    startDate.setDate(
+      startDate.getDate() -
+        ((startDate.getDay() - options.weekStartsOn + 7) % 7)
+    );
     const endDate = new Date(startDate);
     endDate.setDate(endDate.getDate() + 6);
     const formatDate = (date: Date) =>
-      new Intl.DateTimeFormat("fr-FR", {
+      new Intl.DateTimeFormat(localeTag(options.language), {
         day: "numeric",
         month: "long",
       }).format(date);
@@ -575,7 +789,7 @@ function drawCalendar(
     ctx.fillStyle = options.style.accent;
     ctx.font = "17px Arial, sans-serif";
     ctx.fillText(
-      `${formatDate(startDate)} — ${formatDate(endDate)} ${options.year}`,
+      `${formatDate(startDate)} — ${formatDate(endDate)} ${endDate.getFullYear()}`,
       pageX + pageWidth - inset,
       pageY + 105
     );
@@ -612,23 +826,43 @@ function drawCalendar(
       const date = new Date(startDate);
       date.setDate(startDate.getDate() + day);
       const x = imageX + day * dayWidth;
+      const event = options.events.find(
+        (item) =>
+          item.date === dateKey(date.getFullYear(), date.getMonth(), date.getDate())
+      );
+      const holiday = options.holidays.find(
+        (item) =>
+          item.date === dateKey(date.getFullYear(), date.getMonth(), date.getDate())
+      );
       ctx.fillStyle = options.style.accent;
       ctx.font = "600 15px Arial, sans-serif";
       ctx.fillText(
-        new Intl.DateTimeFormat("fr-FR", { weekday: "short" })
+        new Intl.DateTimeFormat(localeTag(options.language), {
+          weekday: "short",
+        })
           .format(date)
           .replace(".", "")
-          .toLocaleUpperCase("fr-FR"),
+          .toLocaleUpperCase(localeTag(options.language)),
         x + dayWidth / 2,
         daysTop
       );
       ctx.fillStyle = options.style.ink;
       ctx.font = "22px Georgia, serif";
       ctx.fillText(String(date.getDate()), x + dayWidth / 2, daysTop + 34);
+      if (event || holiday) {
+        ctx.fillStyle = event ? options.style.accent : options.style.muted;
+        ctx.font = "12px Arial, sans-serif";
+        ctx.fillText(
+          (event?.label ?? holiday?.label ?? "").slice(0, 20),
+          x + dayWidth / 2,
+          daysTop + 57,
+          dayWidth - 12
+        );
+      }
       ctx.strokeStyle = options.style.muted;
       ctx.lineWidth = 1;
       for (let line = 0; line < 5; line += 1) {
-        const lineY = daysTop + 72 + line * 42;
+        const lineY = daysTop + (event || holiday ? 88 : 72) + line * 42;
         ctx.beginPath();
         ctx.moveTo(x + 10, lineY);
         ctx.lineTo(x + dayWidth - 10, lineY);
@@ -640,11 +874,28 @@ function drawCalendar(
 
   const cardWidth = 490;
   const cardHeight = 850;
-  const cards = [
-    { month: (options.month + 2) % 12, x: 280, y: 145, angle: -0.12 },
-    { month: (options.month + 1) % 12, x: 560, y: 105, angle: 0.075 },
-    { month: options.month, x: 830, y: 155, angle: 0.16 },
-  ];
+  const cards =
+    options.month === -1
+      ? [
+          { month: -1, x: 280, y: 145, angle: -0.12 },
+          { month: -1, x: 560, y: 105, angle: 0.075 },
+          { month: -1, x: 830, y: 155, angle: 0.16 },
+        ]
+      : [
+          {
+            month: (options.month + 2) % 12,
+            x: 280,
+            y: 145,
+            angle: -0.12,
+          },
+          {
+            month: (options.month + 1) % 12,
+            x: 560,
+            y: 105,
+            angle: 0.075,
+          },
+          { month: options.month, x: 830, y: 155, angle: 0.16 },
+        ];
 
   cards.forEach((card) => {
     ctx.save();
@@ -670,7 +921,13 @@ export default function CalendarStudio() {
   const [styleId, setStyleId] = useState<CalendarStyle>("botanical");
   const [year, setYear] = useState(2027);
   const [month, setMonth] = useState(0);
+  const [language, setLanguage] = useState<CalendarLanguage>("fr");
+  const [weekStartsOn, setWeekStartsOn] = useState<WeekStartsOn>(1);
+  const [showHolidays, setShowHolidays] = useState(false);
   const [title, setTitle] = useState("Mon calendrier");
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [eventDate, setEventDate] = useState("2027-01-01");
+  const [eventLabel, setEventLabel] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [selectedVisualId, setSelectedVisualId] = useState<string | null>(null);
   const [visualCategory, setVisualCategory] = useState<
@@ -682,6 +939,7 @@ export default function CalendarStudio() {
   const [isExporting, setIsExporting] = useState(false);
 
   const style = styles.find((item) => item.id === styleId) ?? styles[0];
+  const monthNames = getMonthNames(language);
   const selectedVisual = calendarVisuals.find(
     (visual) => visual.id === selectedVisualId
   );
@@ -719,8 +977,36 @@ export default function CalendarStudio() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    drawCalendar(canvas, { mode, style, image, year, month, title });
-  }, [mode, style, image, year, month, title]);
+    const holidays = showHolidays
+      ? [-1, 0, 1].flatMap((offset) =>
+          getFranceHolidays(year + offset, language)
+        )
+      : [];
+    drawCalendar(canvas, {
+      mode,
+      style,
+      image,
+      year,
+      month,
+      title,
+      language,
+      weekStartsOn,
+      events,
+      showHolidays,
+      holidays,
+    });
+  }, [
+    mode,
+    style,
+    image,
+    year,
+    month,
+    title,
+    language,
+    weekStartsOn,
+    events,
+    showHolidays,
+  ]);
 
   useEffect(
     () => () => {
@@ -758,6 +1044,26 @@ export default function CalendarStudio() {
     setSelectedVisualId(visualId);
   };
 
+  const handleAddEvent = () => {
+    const label = eventLabel.trim();
+    const eventYear = Number(eventDate.slice(0, 4));
+    if (!label || !eventDate || eventYear !== year) {
+      setError(
+        language === "fr"
+          ? "Saisissez une date de cette année et un nom d’événement."
+          : "Enter a date in the selected year and an event name."
+      );
+      return;
+    }
+
+    setError(null);
+    setEvents((current) =>
+      [...current, { id: `${eventDate}-${Date.now()}`, date: eventDate, label }]
+        .sort((left, right) => left.date.localeCompare(right.date))
+    );
+    setEventLabel("");
+  };
+
   const handleExport = () => {
     const canvas = canvasRef.current;
     if (!canvas) {
@@ -783,6 +1089,60 @@ export default function CalendarStudio() {
     } catch {
       setError("L’export PNG a échoué. Réessayez.");
       setIsExporting(false);
+    }
+  };
+
+  const handlePrint = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      setError(
+        language === "fr"
+          ? "L’aperçu n’est pas encore prêt. Réessayez dans un instant."
+          : "The preview is not ready yet. Please try again."
+      );
+      return;
+    }
+
+    try {
+      const printWindow = window.open("");
+      if (!printWindow) {
+        setError(
+          language === "fr"
+            ? "Autorisez les fenêtres contextuelles pour imprimer ou enregistrer en PDF."
+            : "Allow pop-ups to print or save as PDF."
+        );
+        return;
+      }
+
+      const printableImage = printWindow.document.createElement("img");
+      printableImage.src = canvas.toDataURL("image/png", 1);
+      printableImage.alt =
+        language === "fr" ? "Calendrier personnalisé" : "Custom calendar";
+      printableImage.onload = () => {
+        printWindow.focus();
+        printWindow.print();
+      };
+      printableImage.onerror = () => {
+        setError(
+          language === "fr"
+            ? "Impossible de préparer la version imprimable."
+            : "Unable to prepare the printable version."
+        );
+        printWindow.close();
+      };
+
+      const printStyle = printWindow.document.createElement("style");
+      printStyle.textContent =
+        "@page{size:auto;margin:10mm}html,body{margin:0;width:100%;height:100%;background:#fff}body{display:grid;place-items:center}img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 20mm);object-fit:contain}";
+      printWindow.document.head.appendChild(printStyle);
+      printWindow.document.body.appendChild(printableImage);
+      printWindow.document.title = title;
+    } catch {
+      setError(
+        language === "fr"
+          ? "Impossible de créer la version imprimable."
+          : "Unable to create the printable version."
+      );
     }
   };
 
@@ -843,19 +1203,22 @@ export default function CalendarStudio() {
         <div className="grid grid-cols-2 gap-3">
           <label className="text-sm font-medium text-stone-700">
             Année
-            <select
+            <input
+              type="number"
+              min={1900}
+              max={9999}
+              step={1}
               value={year}
-              onChange={(event) => setYear(Number(event.target.value))}
+              onChange={(event) => {
+                const nextYear = Number(event.target.value);
+                if (nextYear >= 1900 && nextYear <= 9999) {
+                  setYear(nextYear);
+                  setEventDate(`${nextYear}-01-01`);
+                }
+              }}
               className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
-            >
-              {Array.from({ length: 11 }, (_, index) => 2025 + index).map(
-                (value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                )
-              )}
-            </select>
+              aria-label="Année du calendrier"
+            />
           </label>
           <label className="text-sm font-medium text-stone-700">
             Mois
@@ -864,6 +1227,9 @@ export default function CalendarStudio() {
               onChange={(event) => setMonth(Number(event.target.value))}
               className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 capitalize text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
             >
+              <option value={-1}>
+                {language === "fr" ? "Année complète" : "Full year"}
+              </option>
               {monthNames.map((name, index) => (
                 <option key={name} value={index}>
                   {name}
@@ -873,16 +1239,154 @@ export default function CalendarStudio() {
           </label>
         </div>
 
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-stone-500">Années courantes :</span>
+          {[2026, 2027, 2028].map((presetYear) => (
+            <button
+              key={presetYear}
+              type="button"
+              onClick={() => {
+                setYear(presetYear);
+                setEventDate(`${presetYear}-01-01`);
+              }}
+              className={`rounded-md px-2 py-1 text-xs transition ${
+                year === presetYear
+                  ? "bg-emerald-100 font-semibold text-emerald-900"
+                  : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+              }`}
+            >
+              {presetYear}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="text-sm font-medium text-stone-700">
+            Langue
+            <select
+              value={language}
+              onChange={(event) => {
+                const nextLanguage = event.target.value;
+                if (nextLanguage === "fr" || nextLanguage === "en") {
+                  setLanguage(nextLanguage);
+                }
+              }}
+              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
+            >
+              <option value="fr">Français</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+          <label className="text-sm font-medium text-stone-700">
+            Début de semaine
+            <select
+              value={weekStartsOn}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                if (value === 0 || value === 1) setWeekStartsOn(value);
+              }}
+              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
+            >
+              <option value={1}>Lundi / Monday</option>
+              <option value={0}>Dimanche / Sunday</option>
+            </select>
+          </label>
+        </div>
+
         <label className="block text-sm font-medium text-stone-700">
-          Titre de présentation
+          {language === "fr" ? "Titre de présentation" : "Calendar title"}
           <input
             value={title}
             onChange={(event) => setTitle(event.target.value.slice(0, 36))}
             maxLength={36}
             className="mt-2 w-full rounded-lg border border-stone-300 px-3 py-2.5 text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
-            placeholder="Mon calendrier"
+            placeholder={language === "fr" ? "Mon calendrier" : "My calendar"}
           />
         </label>
+
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-semibold text-stone-800">
+            {language === "fr" ? "Dates clés" : "Key dates"}
+          </legend>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-2">
+            <label className="text-xs font-medium text-stone-600">
+              {language === "fr" ? "Date" : "Date"}
+              <input
+                type="date"
+                value={eventDate}
+                min={`${year}-01-01`}
+                max={`${year}-12-31`}
+                onChange={(event) => setEventDate(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 px-2 py-2 text-xs text-stone-800"
+              />
+            </label>
+            <label className="text-xs font-medium text-stone-600">
+              {language === "fr" ? "Note / événement" : "Note / event"}
+              <input
+                type="text"
+                value={eventLabel}
+                maxLength={40}
+                onChange={(event) => setEventLabel(event.target.value)}
+                placeholder={language === "fr" ? "Ex. anniversaire" : "e.g. birthday"}
+                className="mt-1 w-full rounded-lg border border-stone-300 px-2 py-2 text-xs text-stone-800"
+              />
+            </label>
+          </div>
+          <button
+            type="button"
+            onClick={handleAddEvent}
+            className="w-full rounded-lg border border-emerald-800 px-3 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-50"
+          >
+            {language === "fr" ? "Ajouter cette date" : "Add this date"}
+          </button>
+          <label className="flex items-center gap-2 text-xs text-stone-600">
+            <input
+              type="checkbox"
+              checked={showHolidays}
+              onChange={(event) => setShowHolidays(event.target.checked)}
+              className="h-4 w-4 accent-emerald-800"
+            />
+            {language === "fr"
+              ? "Afficher les jours fériés français"
+              : "Show French public holidays"}
+          </label>
+          {events.length > 0 && (
+            <ul className="max-h-28 space-y-1 overflow-y-auto">
+              {events.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 rounded-md bg-stone-50 px-2 py-1.5 text-xs"
+                >
+                  <span className="min-w-0 truncate text-stone-700">
+                    {new Intl.DateTimeFormat(localeTag(language), {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    }).format(new Date(`${item.date}T12:00:00`))}
+                    {" — "}
+                    {item.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEvents((current) =>
+                        current.filter((event) => event.id !== item.id)
+                      )
+                    }
+                    aria-label={
+                      language === "fr"
+                        ? `Supprimer ${item.label}`
+                        : `Remove ${item.label}`
+                    }
+                    className="shrink-0 rounded p-1 text-stone-500 hover:bg-stone-200 hover:text-stone-900"
+                  >
+                    <Icon icon="mdi:close" className="h-3.5 w-3.5" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </fieldset>
 
         <fieldset>
           <legend className="mb-3 text-sm font-semibold text-stone-800">
@@ -1037,15 +1541,25 @@ export default function CalendarStudio() {
           </p>
         )}
 
-        <button
-          type="button"
-          onClick={handleExport}
-          disabled={isExporting}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-70"
-        >
-          <Icon icon="mdi:download" className="h-5 w-5" />
-          {isExporting ? "Préparation du PNG…" : "Télécharger en PNG"}
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={isExporting}
+            className="flex items-center justify-center gap-2 rounded-xl bg-emerald-800 px-3 py-3 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-70"
+          >
+            <Icon icon="mdi:download" className="h-5 w-5" />
+            {isExporting ? "PNG…" : "Télécharger PNG"}
+          </button>
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="flex items-center justify-center gap-2 rounded-xl border border-emerald-800 px-3 py-3 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-50"
+          >
+            <Icon icon="mdi:printer-outline" className="h-5 w-5" />
+            Imprimer / PDF
+          </button>
+        </div>
       </section>
 
       <section className="min-w-0">
@@ -1064,7 +1578,13 @@ export default function CalendarStudio() {
         <div className="overflow-hidden rounded-2xl border border-stone-200 bg-stone-100 p-3 shadow-sm sm:p-6">
           <canvas
             ref={canvasRef}
-            aria-label={`Aperçu du calendrier ${monthNames[month]} ${year}`}
+            aria-label={`Aperçu du calendrier ${
+              month === -1
+                ? language === "fr"
+                  ? "année complète"
+                  : "full year"
+                : monthNames[month]
+            } ${year}`}
             className="mx-auto block h-auto max-h-[75vh] w-auto max-w-full rounded-lg shadow-lg"
           />
         </div>
