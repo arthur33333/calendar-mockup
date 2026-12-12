@@ -26,6 +26,22 @@ type PrintOrientation = "portrait" | "landscape";
 type HolidayRegion = "fr" | "us" | "both";
 type CalendarEventColor = "coral" | "blue" | "violet" | "green" | "amber";
 type EventDuplicationScope = "month" | "year";
+type BulkExportScope = "formats" | "months" | "combined";
+
+interface BulkExportProgress {
+  completed: number;
+  total: number;
+  phase: "running" | "complete" | "error";
+}
+
+interface CalendarExportTask {
+  mode: PresentationMode;
+  year: number;
+  month: number;
+  monthCount: MonthCount;
+  printPage?: boolean;
+  variant?: "mockup" | "page";
+}
 
 interface CalendarEvent {
   id: string;
@@ -521,6 +537,26 @@ function getUnitedStatesHolidays(
   ];
 }
 
+function getCalendarHolidays(
+  year: number,
+  showHolidays: boolean,
+  holidayRegion: HolidayRegion,
+  language: CalendarLanguage
+): CalendarHoliday[] {
+  if (!showHolidays) return [];
+  return [-1, 0, 1].flatMap((offset) => {
+    const holidayYear = year + offset;
+    return [
+      ...(holidayRegion === "fr" || holidayRegion === "both"
+        ? getFranceHolidays(holidayYear, language)
+        : []),
+      ...(holidayRegion === "us" || holidayRegion === "both"
+        ? getUnitedStatesHolidays(holidayYear, language)
+        : []),
+    ];
+  });
+}
+
 interface CalendarCanvasOptions {
   mode: PresentationMode;
   style: (typeof styles)[number];
@@ -536,6 +572,7 @@ interface CalendarCanvasOptions {
   holidays: CalendarHoliday[];
   paper: PrintPaper;
   orientation: PrintOrientation;
+  printSingleMonth?: boolean;
 }
 
 function roundedRect(
@@ -845,6 +882,48 @@ function printCanvasDimensions(
     : { width: longEdge, height: shortEdge };
 }
 
+function calendarExportFilename(
+  mode: PresentationMode,
+  year: number,
+  month: number,
+  monthCount: MonthCount,
+  language: CalendarLanguage,
+  variant?: "mockup" | "page"
+): string {
+  const date = new Date();
+  const dateStamp = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  const period =
+    month === -1 || mode === "year"
+      ? `year-${year}`
+      : `${new Intl.DateTimeFormat(localeTag(language), { month: "long" })
+          .format(new Date(year, month, 1))
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()}-${year}`;
+  const count = monthCount > 1 && mode !== "year" ? `-${monthCount}-months` : "";
+  return `calendar-${mode}${variant ? `-${variant}` : ""}-${period}${count}-${dateStamp}.png`;
+}
+
+function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error("Canvas PNG encoding returned no data."));
+    }, "image/png");
+  });
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function drawMultiMonthCalendar(
   canvas: HTMLCanvasElement,
   options: CalendarCanvasOptions,
@@ -931,7 +1010,7 @@ function drawMultiMonthCalendar(
   }
 
   const columns =
-    count === 3 && options.orientation === "portrait"
+    count === 1 || (count === 3 && options.orientation === "portrait")
       ? 1
       : count === 6
         ? 2
@@ -983,8 +1062,12 @@ function drawCalendar(
 ) {
   const monthCount =
     options.month === -1 || options.mode === "year" ? 12 : options.monthCount;
-  if (monthCount > 1) {
-    drawMultiMonthCalendar(canvas, options, monthCount);
+  if (monthCount > 1 || options.printSingleMonth) {
+    drawMultiMonthCalendar(
+      canvas,
+      options,
+      options.printSingleMonth ? 1 : monthCount
+    );
     return;
   }
 
@@ -1443,6 +1526,11 @@ export default function CalendarStudio() {
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [bulkExportScope, setBulkExportScope] =
+    useState<BulkExportScope>("formats");
+  const [bulkExportProgress, setBulkExportProgress] =
+    useState<BulkExportProgress | null>(null);
+  const [isBulkExporting, setIsBulkExporting] = useState(false);
   const importFileRef = useRef<HTMLInputElement>(null);
 
   const style = styles.find((item) => item.id === styleId) ?? styles[0];
@@ -1565,19 +1653,12 @@ export default function CalendarStudio() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const holidays = showHolidays
-      ? [-1, 0, 1].flatMap((offset) => {
-          const holidayYear = year + offset;
-          return [
-            ...(holidayRegion === "fr" || holidayRegion === "both"
-              ? getFranceHolidays(holidayYear, language)
-              : []),
-            ...(holidayRegion === "us" || holidayRegion === "both"
-              ? getUnitedStatesHolidays(holidayYear, language)
-              : []),
-          ];
-        })
-      : [];
+    const holidays = getCalendarHolidays(
+      year,
+      showHolidays,
+      holidayRegion,
+      language
+    );
     drawCalendar(canvas, {
       mode,
       style,
@@ -1843,31 +1924,151 @@ export default function CalendarStudio() {
     );
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     const canvas = canvasRef.current;
     if (!canvas) {
       setError("L’aperçu n’est pas encore prêt. Réessayez dans un instant.");
       return;
     }
+    setError(null);
     setIsExporting(true);
     try {
-      canvas.toBlob((blob) => {
-        if (!blob) {
-          setError("L’export PNG a échoué. Réessayez.");
-          setIsExporting(false);
-          return;
-        }
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `calendrier-${year}-${mode}-${month === -1 || mode === "year" ? 12 : monthCount}-mois.png`;
-        link.click();
-        URL.revokeObjectURL(url);
-        setIsExporting(false);
-      }, "image/png");
-    } catch {
-      setError("L’export PNG a échoué. Réessayez.");
+      const blob = await canvasToPngBlob(canvas);
+      downloadBlob(
+        blob,
+        calendarExportFilename(
+          mode,
+          year,
+          month,
+          activeMonthCount,
+          language
+        )
+      );
+    } catch (exportError) {
+      console.error("Could not export active calendar preview:", exportError);
+      setError(
+        language === "fr"
+          ? "L’export PNG a échoué. Réessayez."
+          : "PNG export failed. Please try again."
+      );
+    } finally {
       setIsExporting(false);
+    }
+  };
+
+  const handleBulkExport = async () => {
+    setError(null);
+    setBulkExportProgress(null);
+    const formatTasks: CalendarExportTask[] = modes.map(({ id }) => ({
+      mode: id,
+      year,
+      month: id === "year" ? -1 : month === -1 ? 0 : month,
+      monthCount: 1,
+      variant: "mockup",
+    }));
+    const startMonth = month === -1 ? 0 : month;
+    const monthTasks: CalendarExportTask[] = Array.from(
+      { length: activeMonthCount },
+      (_, index) => {
+        const date = new Date(year, startMonth + index, 1);
+        return {
+          mode: "month",
+          year: date.getFullYear(),
+          month: date.getMonth(),
+          monthCount: 1,
+          printPage: true,
+          variant: "page",
+        };
+      }
+    );
+    const tasks =
+      bulkExportScope === "formats"
+        ? formatTasks
+        : bulkExportScope === "months"
+          ? monthTasks
+          : [...formatTasks, ...monthTasks];
+    if (tasks.length === 0) return;
+
+    setIsBulkExporting(true);
+    setBulkExportProgress({
+      completed: 0,
+      total: tasks.length,
+      phase: "running",
+    });
+    let completed = 0;
+    try {
+      const canvas = document.createElement("canvas");
+      if (!canvas.getContext("2d")) {
+        throw new Error("Could not create a 2D canvas context.");
+      }
+
+      for (const task of tasks) {
+        drawCalendar(canvas, {
+          mode: task.mode,
+          style,
+          image,
+          year: task.year,
+          month: task.month,
+          monthCount: task.monthCount,
+          title,
+          language,
+          weekStartsOn,
+          events,
+          showHolidays,
+          holidays: getCalendarHolidays(
+            task.year,
+            showHolidays,
+            holidayRegion,
+            language
+          ),
+          paper: printPaper,
+          orientation: printOrientation,
+          printSingleMonth: task.printPage,
+        });
+        const blob = await canvasToPngBlob(canvas);
+        downloadBlob(
+          blob,
+          calendarExportFilename(
+            task.mode,
+            task.year,
+            task.month,
+            task.monthCount,
+            language,
+            task.variant
+          )
+        );
+        completed += 1;
+        setBulkExportProgress({
+          completed,
+          total: tasks.length,
+          phase: "running",
+        });
+        if (completed < tasks.length) {
+          await new Promise<void>((resolve) =>
+            window.setTimeout(resolve, 180)
+          );
+        }
+      }
+
+      setBulkExportProgress({
+        completed,
+        total: tasks.length,
+        phase: "complete",
+      });
+    } catch (exportError) {
+      console.error("Could not complete bulk calendar export:", exportError);
+      setError(
+        language === "fr"
+          ? `Export groupé interrompu après ${completed} fichier(s). Vérifiez les autorisations de téléchargement du navigateur.`
+          : `Bulk export stopped after ${completed} file(s). Check your browser's download permissions.`
+      );
+      setBulkExportProgress({
+        completed,
+        total: tasks.length,
+        phase: "error",
+      });
+    } finally {
+      setIsBulkExporting(false);
     }
   };
 
@@ -2680,6 +2881,112 @@ export default function CalendarStudio() {
           </p>
         </div>
 
+        <fieldset className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4">
+          <legend className="px-1 text-sm font-semibold text-stone-800">
+            {language === "fr" ? "Export groupé" : "Bulk export"}
+          </legend>
+          <label className="block text-xs font-medium text-stone-600">
+            {language === "fr" ? "Éléments à exporter" : "Items to export"}
+            <select
+              value={bulkExportScope}
+              onChange={(event) => {
+                if (
+                  event.target.value === "formats" ||
+                  event.target.value === "months" ||
+                  event.target.value === "combined"
+                ) {
+                  setBulkExportScope(event.target.value);
+                }
+              }}
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-sm text-stone-800"
+            >
+              <option value="formats">
+                {language === "fr"
+                  ? `Les ${modes.length} formats de mockup`
+                  : `All ${modes.length} mockup formats`}
+              </option>
+              <option value="months">
+                {language === "fr"
+                  ? `${activeMonthCount} page(s) mensuelle(s)`
+                  : `${activeMonthCount} monthly page(s)`}
+              </option>
+              <option value="combined">
+                {language === "fr"
+                  ? `Pack combiné (${modes.length} formats + ${activeMonthCount} pages)`
+                  : `Combined pack (${modes.length} formats + ${activeMonthCount} pages)`}
+              </option>
+            </select>
+          </label>
+          <p className="text-xs leading-relaxed text-stone-500">
+            {language === "fr"
+              ? "Les pages mensuelles suivent le mois de départ et la durée choisis plus haut. Les PNG sont téléchargés séquentiellement; votre navigateur peut demander l’autorisation des téléchargements multiples."
+              : "Monthly pages use the start month and duration selected above. PNGs download sequentially; your browser may ask permission for multiple downloads."}
+          </p>
+          <button
+            type="button"
+            onClick={handleBulkExport}
+            disabled={isBulkExporting || isExporting}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-800 px-3 py-2.5 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-100 disabled:cursor-wait disabled:opacity-60"
+          >
+            <Icon icon="mdi:folder-download-outline" className="h-5 w-5" />
+            {isBulkExporting
+              ? language === "fr"
+                ? "Export en cours…"
+                : "Exporting…"
+              : language === "fr"
+                ? `Exporter ${bulkExportScope === "formats" ? modes.length : bulkExportScope === "months" ? activeMonthCount : modes.length + activeMonthCount} PNG`
+                : `Export ${bulkExportScope === "formats" ? modes.length : bulkExportScope === "months" ? activeMonthCount : modes.length + activeMonthCount} PNGs`}
+          </button>
+          {bulkExportProgress && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`space-y-1.5 text-xs ${
+                bulkExportProgress.phase === "error"
+                  ? "text-red-700"
+                  : "text-stone-600"
+              }`}
+            >
+              <p>
+                {bulkExportProgress.phase === "complete"
+                  ? language === "fr"
+                    ? `${bulkExportProgress.completed} fichier(s) exporté(s).`
+                    : `${bulkExportProgress.completed} file(s) exported.`
+                  : bulkExportProgress.phase === "error"
+                    ? language === "fr"
+                      ? `Export interrompu (${bulkExportProgress.completed}/${bulkExportProgress.total}).`
+                      : `Export stopped (${bulkExportProgress.completed}/${bulkExportProgress.total}).`
+                    : language === "fr"
+                      ? `Téléchargement ${bulkExportProgress.completed}/${bulkExportProgress.total}…`
+                      : `Downloading ${bulkExportProgress.completed}/${bulkExportProgress.total}…`}
+              </p>
+              <div
+                role="progressbar"
+                aria-label={
+                  language === "fr" ? "Progression de l’export" : "Export progress"
+                }
+                aria-valuemin={0}
+                aria-valuemax={bulkExportProgress.total}
+                aria-valuenow={bulkExportProgress.completed}
+                className="h-2 overflow-hidden rounded-full bg-stone-200"
+              >
+                <div
+                  className={`h-full transition-all ${
+                    bulkExportProgress.phase === "error"
+                      ? "bg-red-600"
+                      : bulkExportProgress.phase === "complete"
+                        ? "bg-emerald-600"
+                        : "bg-emerald-700"
+                  }`}
+                  style={{
+                    width: `${(bulkExportProgress.completed / bulkExportProgress.total) * 100}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+        </fieldset>
+
         {error && (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
@@ -2690,11 +2997,15 @@ export default function CalendarStudio() {
           <button
             type="button"
             onClick={handleExport}
-            disabled={isExporting}
+            disabled={isExporting || isBulkExporting}
             className="flex items-center justify-center gap-2 rounded-xl bg-emerald-800 px-3 py-3 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-70"
           >
             <Icon icon="mdi:download" className="h-5 w-5" />
-            {isExporting ? "PNG…" : "Télécharger PNG"}
+            {isExporting
+              ? "PNG…"
+              : language === "fr"
+                ? "Export rapide PNG"
+                : "Quick export PNG"}
           </button>
           <button
             type="button"
