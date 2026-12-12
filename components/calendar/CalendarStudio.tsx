@@ -25,6 +25,7 @@ type PrintPaper = "A4" | "Letter";
 type PrintOrientation = "portrait" | "landscape";
 type HolidayRegion = "fr" | "us" | "both";
 type CalendarEventColor = "coral" | "blue" | "violet" | "green" | "amber";
+type EventDuplicationScope = "month" | "year";
 
 interface CalendarEvent {
   id: string;
@@ -187,6 +188,34 @@ function dateKey(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+function getDaysInMonth(year: number, month: number): number {
+  if (month === 1) {
+    const leapYear =
+      year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    return leapYear ? 29 : 28;
+  }
+  return [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month] ?? 31;
+}
+
+function remapEventDate(
+  date: string,
+  targetYear: number,
+  targetMonth?: number
+): { date: string; dayAdjusted: boolean } {
+  const [, sourceMonthText, sourceDayText] = date.split("-");
+  const month = targetMonth ?? Number(sourceMonthText) - 1;
+  const sourceDay = Number(sourceDayText);
+  const day = Math.min(sourceDay, getDaysInMonth(targetYear, month));
+  return {
+    date: dateKey(targetYear, month, day),
+    dayAdjusted: sourceDay !== day,
+  };
+}
+
+function eventIdentity(event: Pick<CalendarEvent, "date" | "label" | "color">) {
+  return JSON.stringify([event.date, event.label, event.color]);
+}
+
 function getEventColor(colorId: CalendarEventColor): string {
   return eventColors.find((color) => color.id === colorId)?.hex ?? "#c65d4b";
 }
@@ -328,11 +357,11 @@ function mergeCalendarEvents(
   const merged = [...existing];
   const ids = new Set(existing.map((event) => event.id));
   const identities = new Set(
-    existing.map((event) => JSON.stringify([event.date, event.label, event.color]))
+    existing.map(eventIdentity)
   );
 
   imported.forEach((event) => {
-    const identity = JSON.stringify([event.date, event.label, event.color]);
+    const identity = eventIdentity(event);
     if (identities.has(identity)) return;
 
     let id = event.id;
@@ -1382,6 +1411,13 @@ export default function CalendarStudio() {
   const [eventImportMode, setEventImportMode] = useState<"merge" | "replace">(
     "merge"
   );
+  const [duplicateScope, setDuplicateScope] =
+    useState<EventDuplicationScope>("month");
+  const [duplicateSourceYear, setDuplicateSourceYear] = useState(2027);
+  const [duplicateTargetYear, setDuplicateTargetYear] = useState(2028);
+  const [duplicateSourceMonth, setDuplicateSourceMonth] = useState(0);
+  const [duplicateTargetMonth, setDuplicateTargetMonth] = useState(0);
+  const [skipExactDuplicates, setSkipExactDuplicates] = useState(true);
   const [eventDate, setEventDate] = useState("2027-01-01");
   const [eventLabel, setEventLabel] = useState("");
   const [eventColor, setEventColor] =
@@ -1417,6 +1453,40 @@ export default function CalendarStudio() {
     return matchesCategory && matchesQuery;
   });
   const imageSourceUrl = imageUrl ?? selectedVisual?.src ?? null;
+  const duplicateSourceEvents = events.filter((item) => {
+    const matchesYear = Number(item.date.slice(0, 4)) === duplicateSourceYear;
+    return (
+      matchesYear &&
+      (duplicateScope === "year" ||
+        Number(item.date.slice(5, 7)) - 1 === duplicateSourceMonth)
+    );
+  });
+  const duplicatePlan = duplicateSourceEvents.map((item) => ({
+    event: item,
+    ...remapEventDate(
+      item.date,
+      duplicateTargetYear,
+      duplicateScope === "month" ? duplicateTargetMonth : undefined
+    ),
+  }));
+  const duplicatePlanToAdd = (() => {
+    if (!skipExactDuplicates) return duplicatePlan;
+    const identities = new Set(events.map(eventIdentity));
+    return duplicatePlan.filter(({ event, date }) => {
+      const identity = eventIdentity({
+        date,
+        label: event.label,
+        color: event.color,
+      });
+      if (identities.has(identity)) return false;
+      identities.add(identity);
+      return true;
+    });
+  })();
+  const duplicateAdjustedCount = duplicatePlanToAdd.filter(
+    (item) => item.dayAdjusted
+  ).length;
+  const duplicateCount = duplicatePlanToAdd.length;
 
   useEffect(() => {
     try {
@@ -1678,6 +1748,73 @@ export default function CalendarStudio() {
           : `JSON import failed: ${detail}`
       );
     }
+  };
+
+  const handleDuplicateEvents = () => {
+    setError(null);
+    setEventNotice(null);
+    if (duplicateSourceEvents.length === 0) {
+      setError(
+        language === "fr"
+          ? "Aucun événement ne correspond à la période source."
+          : "No events match the source period."
+      );
+      return;
+    }
+
+    if (duplicateCount === 0) {
+      setEventNotice(
+        language === "fr"
+          ? "Tous ces événements existent déjà à la destination."
+          : "All of these events already exist at the destination."
+      );
+      return;
+    }
+
+    const now = Date.now();
+    setYear(duplicateTargetYear);
+    if (duplicateScope === "month") {
+      setMonth(duplicateTargetMonth);
+      setEventDate(dateKey(duplicateTargetYear, duplicateTargetMonth, 1));
+    } else {
+      setMode("year");
+      setMonth(-1);
+      setEventDate(dateKey(duplicateTargetYear, 0, 1));
+    }
+    setEvents((current) => {
+      const usedIds = new Set(current.map((item) => item.id));
+      const identities = new Set(current.map(eventIdentity));
+      const copies: CalendarEvent[] = [];
+
+      duplicatePlan.forEach(({ event: source, date }, index) => {
+        const identity = eventIdentity({
+          date,
+          label: source.label,
+          color: source.color,
+        });
+        if (skipExactDuplicates && identities.has(identity)) return;
+        identities.add(identity);
+
+        let id = `copy-${now}-${index}`;
+        let suffix = 1;
+        while (usedIds.has(id)) {
+          id = `copy-${now}-${index}-${suffix}`;
+          suffix += 1;
+        }
+        usedIds.add(id);
+        copies.push({ ...source, id, date });
+      });
+
+      return [...current, ...copies].sort((left, right) =>
+        left.date.localeCompare(right.date)
+      );
+    });
+
+    setEventNotice(
+      language === "fr"
+        ? `${duplicateCount} événement(s) dupliqué(s)${duplicateAdjustedCount > 0 ? ` · ${duplicateAdjustedCount} date(s) ajustée(s) au dernier jour valide` : ""}.`
+        : `${duplicateCount} event(s) duplicated${duplicateAdjustedCount > 0 ? ` · ${duplicateAdjustedCount} date(s) adjusted to the last valid day` : ""}.`
+    );
   };
 
   const handleExport = () => {
@@ -2145,6 +2282,156 @@ export default function CalendarStudio() {
               ))}
             </ul>
           )}
+          <div className="space-y-3 rounded-lg border border-stone-200 bg-stone-50 p-3">
+            <h3 className="text-xs font-semibold text-stone-800">
+              {language === "fr"
+                ? "Dupliquer des événements"
+                : "Duplicate events"}
+            </h3>
+            <label className="block text-xs font-medium text-stone-600">
+              {language === "fr" ? "Période source" : "Source period"}
+              <select
+                value={duplicateScope}
+                onChange={(event) => {
+                  if (
+                    event.target.value === "month" ||
+                    event.target.value === "year"
+                  ) {
+                    setDuplicateScope(event.target.value);
+                  }
+                }}
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs text-stone-800"
+              >
+                <option value="month">
+                  {language === "fr" ? "Un mois" : "One month"}
+                </option>
+                <option value="year">
+                  {language === "fr" ? "Année complète" : "Full year"}
+                </option>
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-xs font-medium text-stone-600">
+                {language === "fr" ? "Année source" : "Source year"}
+                <input
+                  type="number"
+                  min={1}
+                  max={9999}
+                  step={1}
+                  value={duplicateSourceYear}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (Number.isInteger(value) && value >= 1 && value <= 9999) {
+                      setDuplicateSourceYear(value);
+                    }
+                  }}
+                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs text-stone-800"
+                />
+              </label>
+              <label className="text-xs font-medium text-stone-600">
+                {language === "fr" ? "Année cible" : "Target year"}
+                <input
+                  type="number"
+                  min={1}
+                  max={9999}
+                  step={1}
+                  value={duplicateTargetYear}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (Number.isInteger(value) && value >= 1 && value <= 9999) {
+                      setDuplicateTargetYear(value);
+                    }
+                  }}
+                  className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs text-stone-800"
+                />
+              </label>
+            </div>
+            {duplicateScope === "month" && (
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-xs font-medium text-stone-600">
+                  {language === "fr" ? "Mois source" : "Source month"}
+                  <select
+                    value={duplicateSourceMonth}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (value >= 0 && value <= 11) {
+                        setDuplicateSourceMonth(value);
+                      }
+                    }}
+                    className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs capitalize text-stone-800"
+                  >
+                    {monthNames.map((name, index) => (
+                      <option key={name} value={index}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-xs font-medium text-stone-600">
+                  {language === "fr" ? "Mois cible" : "Target month"}
+                  <select
+                    value={duplicateTargetMonth}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (value >= 0 && value <= 11) {
+                        setDuplicateTargetMonth(value);
+                      }
+                    }}
+                    className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs capitalize text-stone-800"
+                  >
+                    {monthNames.map((name, index) => (
+                      <option key={name} value={index}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+            <label className="flex items-start gap-2 text-xs text-stone-600">
+              <input
+                type="checkbox"
+                checked={skipExactDuplicates}
+                onChange={(event) => setSkipExactDuplicates(event.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-emerald-800"
+              />
+              <span>
+                {language === "fr"
+                  ? "Ignorer les doublons exacts (date, libellé et couleur)"
+                  : "Skip exact duplicates (date, label, and color)"}
+              </span>
+            </label>
+            <p
+              aria-live="polite"
+              className="text-xs text-stone-600"
+            >
+              {language === "fr" ? "Événements source" : "Source events"}:{" "}
+              <strong>{duplicateSourceEvents.length}</strong>
+              {" · "}
+              {language === "fr" ? "à ajouter" : "to add"}:{" "}
+              <strong>{duplicateCount}</strong>
+              {duplicateAdjustedCount > 0 && (
+                <>
+                  {" · "}
+                  {language === "fr"
+                    ? `${duplicateAdjustedCount} date(s) seront ajustées au dernier jour valide`
+                    : `${duplicateAdjustedCount} date(s) will be clamped to the last valid day`}
+                </>
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={handleDuplicateEvents}
+              disabled={
+                duplicateSourceEvents.length === 0 || duplicateCount === 0
+              }
+              className="w-full rounded-lg border border-emerald-800 px-2 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {language === "fr"
+                ? "Dupliquer vers l’année cible"
+                : "Duplicate to target year"}
+            </button>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
