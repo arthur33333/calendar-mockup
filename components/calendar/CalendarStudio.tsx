@@ -23,17 +23,36 @@ type WeekStartsOn = 0 | 1;
 type MonthCount = 1 | 3 | 6 | 12;
 type PrintPaper = "A4" | "Letter";
 type PrintOrientation = "portrait" | "landscape";
+type HolidayRegion = "fr" | "us" | "both";
+type CalendarEventColor = "coral" | "blue" | "violet" | "green" | "amber";
 
 interface CalendarEvent {
   id: string;
   date: string;
   label: string;
+  color: CalendarEventColor;
 }
 
 interface CalendarHoliday {
   date: string;
   label: string;
+  color: string;
 }
+
+const eventColors: {
+  id: CalendarEventColor;
+  hex: string;
+  labelFr: string;
+  labelEn: string;
+}[] = [
+  { id: "coral", hex: "#c65d4b", labelFr: "Corail", labelEn: "Coral" },
+  { id: "blue", hex: "#3478a8", labelFr: "Bleu", labelEn: "Blue" },
+  { id: "violet", hex: "#8656a0", labelFr: "Violet", labelEn: "Violet" },
+  { id: "green", hex: "#43815d", labelFr: "Vert", labelEn: "Green" },
+  { id: "amber", hex: "#b47b22", labelFr: "Ambre", labelEn: "Amber" },
+];
+
+const EVENT_STORAGE_KEY = "calendar-studio-events-v1";
 
 const modes: {
   id: PresentationMode;
@@ -158,6 +177,46 @@ function dateKey(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+function getEventColor(colorId: CalendarEventColor): string {
+  return eventColors.find((color) => color.id === colorId)?.hex ?? "#c65d4b";
+}
+
+function isCalendarEventColor(value: unknown): value is CalendarEventColor {
+  return eventColors.some((color) => color.id === value);
+}
+
+function isStoredCalendarEvent(value: unknown): value is CalendarEvent {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("id" in value) ||
+    !("date" in value) ||
+    !("label" in value) ||
+    !("color" in value)
+  ) {
+    return false;
+  }
+
+  if (
+    typeof value.id !== "string" ||
+    typeof value.date !== "string" ||
+    typeof value.label !== "string" ||
+    !isCalendarEventColor(value.color) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(value.date) ||
+    value.label.trim().length === 0
+  ) {
+    return false;
+  }
+
+  const [year, month, day] = value.date.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return (
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
 function getFranceHolidays(
   year: number,
   language: CalendarLanguage
@@ -213,18 +272,82 @@ function getFranceHolidays(
   const labels = language === "fr" ? 0 : 1;
 
   return [
-    { date: dateKey(year, 0, 1), label: frenchNames[0][labels] },
-    { date: movableDates[0], label: frenchNames[1][labels] },
+    { date: dateKey(year, 0, 1), label: frenchNames[0][labels], color: "#8656a0" },
+    { date: movableDates[0], label: frenchNames[1][labels], color: "#8656a0" },
     ...fixedDates.slice(1, 3).map(([month, day], index) => ({
       date: dateKey(year, month, day),
       label: frenchNames[index + 2][labels],
+      color: "#8656a0",
     })),
-    { date: movableDates[1], label: frenchNames[4][labels] },
-    { date: movableDates[2], label: frenchNames[5][labels] },
+    { date: movableDates[1], label: frenchNames[4][labels], color: "#8656a0" },
+    { date: movableDates[2], label: frenchNames[5][labels], color: "#8656a0" },
     ...fixedDates.slice(3).map(([month, day], index) => ({
       date: dateKey(year, month, day),
       label: frenchNames[index + 6][labels],
+      color: "#8656a0",
     })),
+  ];
+}
+
+function nthWeekday(year: number, month: number, weekday: number, nth: number) {
+  const firstWeekday = new Date(year, month, 1).getDay();
+  const day = 1 + ((weekday - firstWeekday + 7) % 7) + (nth - 1) * 7;
+  return dateKey(year, month, day);
+}
+
+function lastWeekday(year: number, month: number, weekday: number) {
+  const lastDate = new Date(year, month + 1, 0);
+  const day =
+    lastDate.getDate() - ((lastDate.getDay() - weekday + 7) % 7);
+  return dateKey(year, month, day);
+}
+
+function getUnitedStatesHolidays(
+  year: number,
+  language: CalendarLanguage
+): CalendarHoliday[] {
+  const names =
+    language === "fr"
+      ? [
+          "Jour de l’an",
+          "Martin Luther King Jr.",
+          "Jour des présidents",
+          "Memorial Day",
+          "Juneteenth",
+          "Jour de l’indépendance",
+          "Fête du Travail",
+          "Journée des peuples autochtones",
+          "Journée des anciens combattants",
+          "Thanksgiving",
+          "Noël",
+        ]
+      : [
+          "New Year’s Day",
+          "Martin Luther King Jr. Day",
+          "Presidents’ Day",
+          "Memorial Day",
+          "Juneteenth",
+          "Independence Day",
+          "Labor Day",
+          "Indigenous Peoples’ Day",
+          "Veterans Day",
+          "Thanksgiving",
+          "Christmas Day",
+        ];
+  const color = "#3478a8";
+
+  return [
+    { date: dateKey(year, 0, 1), label: names[0], color },
+    { date: nthWeekday(year, 0, 1, 3), label: names[1], color },
+    { date: nthWeekday(year, 1, 1, 3), label: names[2], color },
+    { date: lastWeekday(year, 4, 1), label: names[3], color },
+    { date: dateKey(year, 5, 19), label: names[4], color },
+    { date: dateKey(year, 6, 4), label: names[5], color },
+    { date: nthWeekday(year, 8, 1, 1), label: names[6], color },
+    { date: nthWeekday(year, 9, 1, 2), label: names[7], color },
+    { date: dateKey(year, 10, 11), label: names[8], color },
+    { date: nthWeekday(year, 10, 4, 4), label: names[9], color },
+    { date: dateKey(year, 11, 25), label: names[10], color },
   ];
 }
 
@@ -374,25 +497,37 @@ function drawMonthGrid(
     );
 
     const key = dateKey(year, month, date);
-    const event = events.find((item) => item.date === key);
-    const holiday = holidays.find((item) => item.date === key);
-    if (event || holiday) {
-      ctx.beginPath();
-      ctx.fillStyle = event ? palette.accent : palette.muted;
-      ctx.arc(
-        x + cellWidth * (column + 0.5),
-        dateY + (compact ? dateSize * 0.72 : 14),
-        compact ? 2 : 3.5,
-        0,
-        Math.PI * 2
-      );
-      ctx.fill();
+    const dateEvents = events.filter((item) => item.date === key);
+    const dateHolidays = holidays.filter((item) => item.date === key);
+    const markers = [
+      ...dateEvents.map((item) => getEventColor(item.color)),
+      ...dateHolidays.map((item) => item.color),
+    ].slice(0, 4);
+    if (markers.length > 0) {
+      markers.forEach((color, index) => {
+        ctx.beginPath();
+        ctx.fillStyle = color;
+        ctx.arc(
+          x +
+            cellWidth * (column + 0.5) +
+            (index - (markers.length - 1) / 2) * (compact ? 5 : 9),
+          dateY + (compact ? dateSize * 0.72 : 14),
+          compact ? 2 : 3.5,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      });
 
       if (!compact && cellWidth > 44) {
+        const label = dateEvents[0]?.label ?? dateHolidays[0]?.label ?? "";
         ctx.font = "9px Arial, sans-serif";
-        ctx.fillStyle = event ? palette.accent : palette.muted;
+        ctx.fillStyle =
+          dateEvents.length > 0
+            ? getEventColor(dateEvents[0].color)
+            : dateHolidays[0].color;
         ctx.fillText(
-          (event?.label ?? holiday?.label ?? "").slice(0, 13),
+          label.slice(0, 13),
           x + cellWidth * (column + 0.5),
           dateY + 27,
           cellWidth - 4
@@ -984,14 +1119,18 @@ function drawCalendar(
       const date = new Date(startDate);
       date.setDate(startDate.getDate() + day);
       const x = imageX + day * dayWidth;
-      const event = options.events.find(
+      const dayEvents = options.events.filter(
         (item) =>
           item.date === dateKey(date.getFullYear(), date.getMonth(), date.getDate())
       );
-      const holiday = options.holidays.find(
+      const dayHolidays = options.holidays.filter(
         (item) =>
           item.date === dateKey(date.getFullYear(), date.getMonth(), date.getDate())
       );
+      const markers = [
+        ...dayEvents.map((item) => getEventColor(item.color)),
+        ...dayHolidays.map((item) => item.color),
+      ].slice(0, 4);
       ctx.fillStyle = options.style.accent;
       ctx.font = "600 15px Arial, sans-serif";
       ctx.fillText(
@@ -1007,20 +1146,38 @@ function drawCalendar(
       ctx.fillStyle = options.style.ink;
       ctx.font = "22px Georgia, serif";
       ctx.fillText(String(date.getDate()), x + dayWidth / 2, daysTop + 34);
-      if (event || holiday) {
-        ctx.fillStyle = event ? options.style.accent : options.style.muted;
+      if (markers.length > 0) {
+        markers.forEach((color, index) => {
+          ctx.beginPath();
+          ctx.fillStyle = color;
+          ctx.arc(
+            x +
+              dayWidth / 2 +
+              (index - (markers.length - 1) / 2) * 10,
+            daysTop + 51,
+            3,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        });
+        ctx.fillStyle = dayEvents[0]
+          ? getEventColor(dayEvents[0].color)
+          : dayHolidays[0].color;
         ctx.font = "12px Arial, sans-serif";
         ctx.fillText(
-          (event?.label ?? holiday?.label ?? "").slice(0, 20),
+          [...dayEvents.map((item) => item.label), ...dayHolidays.map((item) => item.label)]
+            .join(" · ")
+            .slice(0, 28),
           x + dayWidth / 2,
-          daysTop + 57,
+          daysTop + 70,
           dayWidth - 12
         );
       }
       ctx.strokeStyle = options.style.muted;
       ctx.lineWidth = 1;
       for (let line = 0; line < 5; line += 1) {
-        const lineY = daysTop + (event || holiday ? 88 : 72) + line * 42;
+        const lineY = daysTop + (markers.length > 0 ? 96 : 72) + line * 42;
         ctx.beginPath();
         ctx.moveTo(x + 10, lineY);
         ctx.lineTo(x + dayWidth - 10, lineY);
@@ -1086,10 +1243,14 @@ export default function CalendarStudio() {
   const [language, setLanguage] = useState<CalendarLanguage>("fr");
   const [weekStartsOn, setWeekStartsOn] = useState<WeekStartsOn>(1);
   const [showHolidays, setShowHolidays] = useState(false);
+  const [holidayRegion, setHolidayRegion] = useState<HolidayRegion>("fr");
   const [title, setTitle] = useState("Mon calendrier");
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [eventStorageReady, setEventStorageReady] = useState(false);
   const [eventDate, setEventDate] = useState("2027-01-01");
   const [eventLabel, setEventLabel] = useState("");
+  const [eventColor, setEventColor] =
+    useState<CalendarEventColor>("coral");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [selectedVisualId, setSelectedVisualId] = useState<string | null>(null);
   const [visualCategory, setVisualCategory] = useState<
@@ -1121,6 +1282,47 @@ export default function CalendarStudio() {
   const imageSourceUrl = imageUrl ?? selectedVisual?.src ?? null;
 
   useEffect(() => {
+    try {
+      const savedEvents = window.localStorage.getItem(EVENT_STORAGE_KEY);
+      if (savedEvents) {
+        const parsed: unknown = JSON.parse(savedEvents);
+        if (!Array.isArray(parsed)) {
+          throw new Error("Saved calendar events must be an array.");
+        }
+
+        const validEvents = parsed.filter(isStoredCalendarEvent);
+        if (validEvents.length !== parsed.length) {
+          setError(
+            "Certaines dates enregistrées sont invalides et ont été ignorées."
+          );
+        }
+        setEvents(validEvents);
+      }
+      setEventStorageReady(true);
+    } catch (storageError) {
+      console.error("Could not load saved calendar events:", storageError);
+      setError(
+        "Impossible de lire les événements enregistrés dans ce navigateur."
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!eventStorageReady) return;
+    try {
+      window.localStorage.setItem(
+        EVENT_STORAGE_KEY,
+        JSON.stringify(events)
+      );
+    } catch (storageError) {
+      console.error("Could not save calendar events:", storageError);
+      setError(
+        "Impossible d’enregistrer les événements dans ce navigateur."
+      );
+    }
+  }, [eventStorageReady, events]);
+
+  useEffect(() => {
     if (!imageSourceUrl) return;
 
     let active = true;
@@ -1142,9 +1344,17 @@ export default function CalendarStudio() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const holidays = showHolidays
-      ? [-1, 0, 1].flatMap((offset) =>
-          getFranceHolidays(year + offset, language)
-        )
+      ? [-1, 0, 1].flatMap((offset) => {
+          const holidayYear = year + offset;
+          return [
+            ...(holidayRegion === "fr" || holidayRegion === "both"
+              ? getFranceHolidays(holidayYear, language)
+              : []),
+            ...(holidayRegion === "us" || holidayRegion === "both"
+              ? getUnitedStatesHolidays(holidayYear, language)
+              : []),
+          ];
+        })
       : [];
     drawCalendar(canvas, {
       mode,
@@ -1174,6 +1384,7 @@ export default function CalendarStudio() {
     weekStartsOn,
     events,
     showHolidays,
+    holidayRegion,
     printPaper,
     printOrientation,
   ]);
@@ -1228,7 +1439,15 @@ export default function CalendarStudio() {
 
     setError(null);
     setEvents((current) =>
-      [...current, { id: `${eventDate}-${Date.now()}`, date: eventDate, label }]
+      [
+        ...current,
+        {
+          id: `${eventDate}-${Date.now()}`,
+          date: eventDate,
+          label,
+          color: eventColor,
+        },
+      ]
         .sort((left, right) => left.date.localeCompare(right.date))
     );
     setEventLabel("");
@@ -1561,13 +1780,34 @@ export default function CalendarStudio() {
               />
             </label>
           </div>
-          <button
-            type="button"
-            onClick={handleAddEvent}
-            className="w-full rounded-lg border border-emerald-800 px-3 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-50"
-          >
-            {language === "fr" ? "Ajouter cette date" : "Add this date"}
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-xs font-medium text-stone-600">
+              {language === "fr" ? "Couleur du repère" : "Marker color"}
+              <select
+                value={eventColor}
+                onChange={(event) => {
+                  const color = eventColors.find(
+                    (item) => item.id === event.target.value
+                  );
+                  if (color) setEventColor(color.id);
+                }}
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs text-stone-800"
+              >
+                {eventColors.map((color) => (
+                  <option key={color.id} value={color.id}>
+                    {language === "fr" ? color.labelFr : color.labelEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={handleAddEvent}
+              className="mt-5 rounded-lg border border-emerald-800 px-2 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-50"
+            >
+              {language === "fr" ? "Ajouter la date" : "Add event"}
+            </button>
+          </div>
           <label className="flex items-center gap-2 text-xs text-stone-600">
             <input
               type="checkbox"
@@ -1576,15 +1816,78 @@ export default function CalendarStudio() {
               className="h-4 w-4 accent-emerald-800"
             />
             {language === "fr"
-              ? "Afficher les jours fériés français"
-              : "Show French public holidays"}
+              ? "Afficher les jours fériés"
+              : "Show public holidays"}
           </label>
+          {showHolidays && (
+            <label className="block text-xs font-medium text-stone-600">
+              {language === "fr" ? "Calendrier des jours fériés" : "Holiday calendar"}
+              <select
+                value={holidayRegion}
+                onChange={(event) => {
+                  if (
+                    event.target.value === "fr" ||
+                    event.target.value === "us" ||
+                    event.target.value === "both"
+                  ) {
+                    setHolidayRegion(event.target.value);
+                  }
+                }}
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs text-stone-800"
+              >
+                <option value="fr">France</option>
+                <option value="us">{language === "fr" ? "États-Unis" : "United States"}</option>
+                <option value="both">{language === "fr" ? "France et États-Unis" : "France and United States"}</option>
+              </select>
+            </label>
+          )}
+          {(showHolidays || events.length > 0) && (
+            <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-stone-600">
+              {showHolidays && (
+                <span className="inline-flex items-center gap-1">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{
+                      background:
+                        holidayRegion === "fr"
+                          ? "#8656a0"
+                          : holidayRegion === "us"
+                            ? "#3478a8"
+                            : "linear-gradient(90deg, #8656a0 50%, #3478a8 50%)",
+                    }}
+                  />
+                  {language === "fr" ? "Jour férié" : "Public holiday"}
+                </span>
+              )}
+              {events.length > 0 && (
+                Array.from(new Set(events.map((item) => item.color))).map(
+                  (colorId) => (
+                    <span
+                      key={colorId}
+                      className="inline-flex items-center gap-1"
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: getEventColor(colorId) }}
+                      />
+                      {language === "fr"
+                        ? eventColors.find((color) => color.id === colorId)
+                            ?.labelFr
+                        : eventColors.find((color) => color.id === colorId)
+                            ?.labelEn}
+                    </span>
+                  )
+                )
+              )}
+            </div>
+          )}
           {events.length > 0 && (
             <ul className="max-h-28 space-y-1 overflow-y-auto">
               {events.map((item) => (
                 <li
                   key={item.id}
-                  className="flex items-center justify-between gap-2 rounded-md bg-stone-50 px-2 py-1.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-md border-l-4 bg-stone-50 px-2 py-1.5 text-xs"
+                  style={{ borderLeftColor: getEventColor(item.color) }}
                 >
                   <span className="min-w-0 truncate text-stone-700">
                     {new Intl.DateTimeFormat(localeTag(language), {
