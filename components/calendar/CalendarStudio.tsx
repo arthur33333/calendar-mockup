@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import Image from "next/image";
-import { calendarVisuals } from "@/lib/calendarVisuals";
+import {
+  calendarVisualCategories,
+  calendarVisuals,
+  type CalendarVisualCategoryId,
+} from "@/lib/calendarVisuals";
 
 type PresentationMode =
   | "month"
@@ -669,6 +673,10 @@ export default function CalendarStudio() {
   const [title, setTitle] = useState("Mon calendrier");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [selectedVisualId, setSelectedVisualId] = useState<string | null>(null);
+  const [visualCategory, setVisualCategory] = useState<
+    "all" | CalendarVisualCategoryId
+  >("all");
+  const [visualQuery, setVisualQuery] = useState("");
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
@@ -677,6 +685,17 @@ export default function CalendarStudio() {
   const selectedVisual = calendarVisuals.find(
     (visual) => visual.id === selectedVisualId
   );
+  const normalizedVisualQuery = visualQuery.trim().toLocaleLowerCase("fr-FR");
+  const filteredVisuals = calendarVisuals.filter((visual) => {
+    const matchesCategory =
+      visualCategory === "all" || visual.category === visualCategory;
+    const matchesQuery =
+      !normalizedVisualQuery ||
+      `${visual.name} ${visual.description}`
+        .toLocaleLowerCase("fr-FR")
+        .includes(normalizedVisualQuery);
+    return matchesCategory && matchesQuery;
+  });
   const imageSourceUrl = imageUrl ?? selectedVisual?.src ?? null;
 
   useEffect(() => {
@@ -895,46 +914,99 @@ export default function CalendarStudio() {
 
         <fieldset>
           <legend className="text-sm font-semibold text-stone-800">
-            Visuels intégrés
+            Visuels intégrés · {calendarVisuals.length}
           </legend>
           <p className="mb-3 mt-1 text-xs text-stone-500">
-            Choisissez une illustration, ou importez votre propre image.
+            Illustrations vectorielles locales, prêtes à utiliser sur tous les formats.
           </p>
-          <div className="grid grid-cols-2 gap-2">
-            {calendarVisuals.map((visual) => (
+          <label className="relative mb-3 block">
+            <Icon
+              icon="mdi:magnify"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
+            />
+            <input
+              type="search"
+              value={visualQuery}
+              onChange={(event) => setVisualQuery(event.target.value)}
+              placeholder="Rechercher un visuel..."
+              aria-label="Rechercher dans les visuels intégrés"
+              className="w-full rounded-lg border border-stone-300 py-2 pl-9 pr-3 text-sm text-stone-800 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
+            />
+          </label>
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setVisualCategory("all")}
+              aria-pressed={visualCategory === "all"}
+              className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                visualCategory === "all"
+                  ? "bg-emerald-800 text-white"
+                  : "bg-stone-100 text-stone-600 hover:bg-stone-200"
+              }`}
+            >
+              Tout
+            </button>
+            {calendarVisualCategories.map((category) => (
               <button
-                key={visual.id}
+                key={category.id}
                 type="button"
-                onClick={() => handleVisualSelect(visual.id)}
-                aria-label={`Utiliser le visuel ${visual.name}`}
-                aria-pressed={selectedVisualId === visual.id}
-                className={`group overflow-hidden rounded-xl border text-left transition ${
-                  selectedVisualId === visual.id
-                    ? "border-emerald-700 ring-2 ring-emerald-200"
-                    : "border-stone-200 hover:border-emerald-400"
+                onClick={() => setVisualCategory(category.id)}
+                aria-pressed={visualCategory === category.id}
+                className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                  visualCategory === category.id
+                    ? "bg-emerald-800 text-white"
+                    : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                 }`}
               >
-                <span className="relative block aspect-[3/2] overflow-hidden bg-stone-100">
-                  <Image
-                    src={visual.src}
-                    alt=""
-                    width={360}
-                    height={240}
-                    unoptimized
-                    className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                  />
-                  {selectedVisualId === visual.id && (
-                    <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-800 text-white shadow">
-                      <Icon icon="mdi:check" className="h-4 w-4" />
-                    </span>
-                  )}
-                </span>
-                <span className="block truncate px-2 py-1.5 text-xs font-medium text-stone-700">
-                  {visual.name}
-                </span>
+                {category.label}
               </button>
             ))}
           </div>
+          <p className="mb-2 text-xs text-stone-500" aria-live="polite">
+            {filteredVisuals.length} visuel{filteredVisuals.length > 1 ? "s" : ""}
+          </p>
+          {filteredVisuals.length > 0 ? (
+            <div className="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto pr-1">
+              {filteredVisuals.map((visual) => (
+                <button
+                  key={visual.id}
+                  type="button"
+                  onClick={() => handleVisualSelect(visual.id)}
+                  aria-label={`Utiliser le visuel ${visual.name}`}
+                  aria-pressed={selectedVisualId === visual.id}
+                  title={visual.description}
+                  className={`group overflow-hidden rounded-xl border text-left transition ${
+                    selectedVisualId === visual.id
+                      ? "border-emerald-700 ring-2 ring-emerald-200"
+                      : "border-stone-200 hover:border-emerald-400"
+                  }`}
+                >
+                  <span className="relative block aspect-[3/2] overflow-hidden bg-stone-100">
+                    <Image
+                      src={visual.src}
+                      alt=""
+                      width={360}
+                      height={240}
+                      unoptimized
+                      className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                    />
+                    {selectedVisualId === visual.id && (
+                      <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-800 text-white shadow">
+                        <Icon icon="mdi:check" className="h-4 w-4" />
+                      </span>
+                    )}
+                  </span>
+                  <span className="block truncate px-2 py-1.5 text-xs font-medium text-stone-700">
+                    {visual.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-lg bg-stone-50 px-3 py-5 text-center text-sm text-stone-500">
+              Aucun visuel ne correspond à cette recherche.
+            </p>
+          )}
         </fieldset>
 
         <div>
