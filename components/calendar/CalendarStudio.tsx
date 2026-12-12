@@ -28,6 +28,11 @@ type HolidayRegion = "fr" | "us" | "both";
 type CalendarEventColor = "coral" | "blue" | "violet" | "green" | "amber";
 type EventDuplicationScope = "month" | "year";
 type BulkExportScope = "formats" | "months" | "combined";
+type AiRenderStyle =
+  | "photorealistic"
+  | "editorial"
+  | "studio"
+  | "warm-interior";
 
 interface BulkExportProgress {
   completed: number;
@@ -68,6 +73,7 @@ interface CalendarProjectState {
   selectedVisualId: string | null;
   customImageDataUrl: string | null;
   sceneImageDataUrl: string | null;
+  aiRenderStyle: AiRenderStyle;
 }
 
 interface CalendarStudioPreset {
@@ -204,6 +210,48 @@ const modes: {
   },
 ];
 
+const aiRenderStyles: {
+  id: AiRenderStyle;
+  icon: string;
+  labelFr: string;
+  labelEn: string;
+  descriptionFr: string;
+  descriptionEn: string;
+}[] = [
+  {
+    id: "photorealistic",
+    icon: "mdi:camera-outline",
+    labelFr: "Photo réaliste",
+    labelEn: "Photorealistic",
+    descriptionFr: "Lumière naturelle et profondeur de champ crédible.",
+    descriptionEn: "Natural light and believable depth of field.",
+  },
+  {
+    id: "editorial",
+    icon: "mdi:book-open-page-variant-outline",
+    labelFr: "Éditorial",
+    labelEn: "Editorial",
+    descriptionFr: "Composition magazine ou catalogue haut de gamme.",
+    descriptionEn: "High-end magazine or catalogue composition.",
+  },
+  {
+    id: "studio",
+    icon: "mdi:lightbulb-on-outline",
+    labelFr: "Studio",
+    labelEn: "Studio",
+    descriptionFr: "Éclairage maîtrisé et fond propre, neutre.",
+    descriptionEn: "Controlled lighting and a clean, neutral background.",
+  },
+  {
+    id: "warm-interior",
+    icon: "mdi:home-heart",
+    labelFr: "Intérieur chaleureux",
+    labelEn: "Warm interior",
+    descriptionFr: "Lumière dorée, bois et matières accueillantes.",
+    descriptionEn: "Soft golden light, wood, and welcoming textures.",
+  },
+];
+
 const styles: {
   id: CalendarStyle;
   name: string;
@@ -267,6 +315,7 @@ function createCalendarPreset(
     selectedVisualId: null,
     customImageDataUrl: null,
     sceneImageDataUrl: null,
+    aiRenderStyle: "photorealistic",
     ...overrides,
   };
   return {
@@ -648,6 +697,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isAiRenderStyle(value: unknown): value is AiRenderStyle {
+  return aiRenderStyles.some((item) => item.id === value);
+}
+
 function parseCalendarProjectState(
   value: unknown,
   language: CalendarLanguage
@@ -660,6 +713,11 @@ function parseCalendarProjectState(
   }
 
   const state = value;
+  const aiRenderStyle =
+    state.aiRenderStyle === undefined ? "photorealistic" : state.aiRenderStyle;
+  if (!isAiRenderStyle(aiRenderStyle)) {
+    return invalid("Le style de rendu IA est invalide.", "The AI render style is invalid.");
+  }
   if (!modes.some((item) => item.id === state.mode)) {
     return invalid("Le format de mockup est invalide.", "The mockup format is invalid.");
   }
@@ -773,6 +831,7 @@ function parseCalendarProjectState(
     selectedVisualId: state.selectedVisualId,
     customImageDataUrl: state.customImageDataUrl,
     sceneImageDataUrl,
+    aiRenderStyle,
   };
 }
 
@@ -2095,6 +2154,8 @@ export default function CalendarStudio() {
   const [aiGenerationType, setAiGenerationType] = useState<"artwork" | "scene">(
     "artwork"
   );
+  const [aiRenderStyle, setAiRenderStyle] =
+    useState<AiRenderStyle>("photorealistic");
   const [sceneFormat, setSceneFormat] = useState<"wall" | "desk" | "stair">(
     "wall"
   );
@@ -2445,6 +2506,8 @@ export default function CalendarStudio() {
           prompt,
           format,
           kind: aiGenerationType,
+          style: aiRenderStyle,
+          language,
         }),
       });
       const result: unknown = await response.json();
@@ -2547,6 +2610,7 @@ export default function CalendarStudio() {
     selectedVisualId,
     customImageDataUrl,
     sceneImageDataUrl,
+    aiRenderStyle,
   });
 
   const persistSavedProjects = (nextProjects: SavedCalendarProject[]) => {
@@ -2600,6 +2664,7 @@ export default function CalendarStudio() {
     setSelectedVisualId(state.selectedVisualId);
     setCustomImageDataUrl(state.customImageDataUrl);
     setSceneImageDataUrl(nextSceneImageUrl);
+    setAiRenderStyle(state.aiRenderStyle);
     setEventDate(dateKey(state.year, 0, 1));
     setEventLabel("");
     setLastDuplication(null);
@@ -4284,6 +4349,46 @@ export default function CalendarStudio() {
               </option>
             </select>
           </label>
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-stone-600">
+              {language === "fr" ? "Style de rendu IA" : "AI render style"}
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {aiRenderStyles.map((renderStyle) => {
+                const label =
+                  language === "fr"
+                    ? renderStyle.labelFr
+                    : renderStyle.labelEn;
+                const description =
+                  language === "fr"
+                    ? renderStyle.descriptionFr
+                    : renderStyle.descriptionEn;
+                const selected = aiRenderStyle === renderStyle.id;
+                return (
+                  <button
+                    key={renderStyle.id}
+                    type="button"
+                    onClick={() => setAiRenderStyle(renderStyle.id)}
+                    aria-label={`${language === "fr" ? "Style IA" : "AI style"} : ${label}. ${description}`}
+                    aria-pressed={selected}
+                    className={`rounded-lg border p-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+                      selected
+                        ? "border-violet-700 bg-violet-100 text-violet-950 ring-1 ring-violet-300"
+                        : "border-stone-200 bg-white text-stone-700 hover:border-violet-300"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 text-xs font-semibold">
+                      <Icon icon={renderStyle.icon} className="h-4 w-4" />
+                      {label}
+                    </span>
+                    <span className="mt-1 block text-[10px] leading-snug text-stone-500">
+                      {description}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           {aiGenerationType === "scene" && (
             <label className="block text-xs font-medium text-stone-600">
               {language === "fr" ? "Mise en scène" : "Scene format"}

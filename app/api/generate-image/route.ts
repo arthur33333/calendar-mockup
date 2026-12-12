@@ -9,6 +9,11 @@ declare global {
 }
 
 type GenerationKind = "artwork" | "scene";
+type AiRenderStyle =
+  | "photorealistic"
+  | "editorial"
+  | "studio"
+  | "warm-interior";
 type CalendarFormat =
   | "month"
   | "spread"
@@ -23,6 +28,7 @@ interface GenerationRequest {
   prompt: string;
   format: CalendarFormat;
   kind: GenerationKind;
+  style: AiRenderStyle;
   language: "fr" | "en";
 }
 
@@ -48,6 +54,24 @@ const fallbackVisualIds: Record<CalendarFormat, string> = {
   week: "botanical-04-01",
 };
 
+const fallbackStyleVisualIds: Record<AiRenderStyle, string> = {
+  photorealistic: "landscapes-01-01",
+  editorial: "lifestyle-05-01",
+  studio: "geometry-02-01",
+  "warm-interior": "lifestyle-01-01",
+};
+
+const renderStyleDescriptions: Record<AiRenderStyle, string> = {
+  photorealistic:
+    "natural photographic rendering, physically plausible real-world light, convincing depth of field, and lifelike material texture",
+  editorial:
+    "high-end magazine and catalogue art direction, deliberate refined composition, premium print styling, and a considered color palette",
+  studio:
+    "controlled studio lighting, a clean neutral background, crisp but soft-edged shadows, and clear product-focused presentation",
+  "warm-interior":
+    "a welcoming warm interior, soft golden light, natural wood, and tactile comfortable materials",
+};
+
 const requestWindow = new Map<string, { count: number; resetAt: number }>();
 const RATE_LIMIT = 4;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
@@ -64,6 +88,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isCalendarFormat(value: unknown): value is CalendarFormat {
   return typeof value === "string" && Object.hasOwn(formatDescriptions, value);
+}
+
+function isAiRenderStyle(value: unknown): value is AiRenderStyle {
+  return (
+    typeof value === "string" && Object.hasOwn(renderStyleDescriptions, value)
+  );
 }
 
 function localized(language: "fr" | "en", french: string, english: string) {
@@ -109,13 +139,17 @@ async function readJsonBody(request: Request): Promise<JsonBodyResult> {
 
 function fallbackResponse(
   format: CalendarFormat,
+  style: AiRenderStyle,
   language: "fr" | "en",
   reason?: "missing-key" | "service-error"
 ) {
   return Response.json(
     {
       source: "local",
-      visualId: fallbackVisualIds[format],
+      visualId:
+        style === "photorealistic"
+          ? fallbackVisualIds[format]
+          : fallbackStyleVisualIds[style],
       message:
         reason === "service-error"
           ? localized(
@@ -173,9 +207,10 @@ function checkRateLimit(request: Request): boolean {
 function buildPrompt(input: GenerationRequest): string {
   const subject = input.prompt.replace(/\s+/g, " ").trim();
   const format = formatDescriptions[input.format];
+  const style = renderStyleDescriptions[input.style];
   if (input.kind === "scene") {
     return [
-      "Create a high-quality photorealistic editorial interior photograph, landscape 3:2 composition, to be used as a background for a calendar mockup.",
+      `Create a high-quality landscape 3:2 scene to be used as a background for a calendar mockup. Apply this rendering direction: ${style}.`,
       `The setting should suit ${format}.`,
       "Keep a clear, uncluttered, front-facing area near the center for a real calendar page to be composited later.",
       "Do not include calendars, writing, letters, numbers, logos, watermarks, or people.",
@@ -183,7 +218,7 @@ function buildPrompt(input: GenerationRequest): string {
     ].join(" ");
   }
   return [
-    "Create a high-quality photorealistic editorial image for the artwork area of a printed calendar.",
+    `Create a high-quality image for the artwork area of a printed calendar. Apply this rendering direction: ${style}.`,
     `The composition should suit ${format}.`,
     "Image only: do not include a calendar, grid, writing, letters, numbers, logos, watermarks, or people.",
     `Visual theme: ${subject}.`,
@@ -228,6 +263,7 @@ export async function POST(request: Request) {
     body.prompt.trim().length > 500 ||
     (body.kind !== "artwork" && body.kind !== "scene") ||
     (body.language !== "fr" && body.language !== "en") ||
+    !isAiRenderStyle(body.style) ||
     !isCalendarFormat(body.format)
   ) {
     return Response.json(
@@ -240,11 +276,17 @@ export async function POST(request: Request) {
     prompt: body.prompt,
     format: body.format,
     kind: body.kind,
+    style: body.style,
     language: body.language,
   };
   const apiKey = await getApiKey();
   if (!apiKey) {
-    return fallbackResponse(input.format, input.language, "missing-key");
+    return fallbackResponse(
+      input.format,
+      input.style,
+      input.language,
+      "missing-key"
+    );
   }
   if (!checkRateLimit(request)) {
     return Response.json(
@@ -281,7 +323,12 @@ export async function POST(request: Request) {
         "OpenAI image generation returned status:",
         imageResponse.status
       );
-      return fallbackResponse(input.format, input.language, "service-error");
+      return fallbackResponse(
+        input.format,
+        input.style,
+        input.language,
+        "service-error"
+      );
     }
 
     const responseBody: unknown = await imageResponse.json();
@@ -290,7 +337,12 @@ export async function POST(request: Request) {
       !Array.isArray(responseBody.data) ||
       !isRecord(responseBody.data[0])
     ) {
-      return fallbackResponse(input.format, input.language, "service-error");
+      return fallbackResponse(
+        input.format,
+        input.style,
+        input.language,
+        "service-error"
+      );
     }
     const encodedImage = responseBody.data[0].b64_json;
     if (
@@ -300,7 +352,12 @@ export async function POST(request: Request) {
       !/^[A-Za-z0-9+/]+={0,2}$/.test(encodedImage)
     ) {
       console.error("OpenAI image generation returned invalid image data.");
-      return fallbackResponse(input.format, input.language, "service-error");
+      return fallbackResponse(
+        input.format,
+        input.style,
+        input.language,
+        "service-error"
+      );
     }
 
     return Response.json(
@@ -312,6 +369,11 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     console.error("OpenAI image generation request failed:", error);
-    return fallbackResponse(input.format, input.language, "service-error");
+    return fallbackResponse(
+      input.format,
+      input.style,
+      input.language,
+      "service-error"
+    );
   }
 }

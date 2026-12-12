@@ -23,7 +23,7 @@
 
 ## ✨ Features
 
-- 🔒 **Privacy First** — Uploaded images, calendar composition, and exports stay in your browser. Optional AI generation sends the prompt, generation type, and format to the configured image provider.
+- 🔒 **Privacy First** — Uploaded images, calendar composition, and exports stay in your browser. Optional AI generation sends the prompt, generation type, rendering style, and format to the configured image provider.
 - 🖥️ **Web & Mobile Mockups** — Support for browser frames, iPhone, and Android device mockups.
 - 🎨 **4-Step Wizard** — Simple flow: Select type → Upload image → Choose template → Download.
 - ⚡ **Instant Preview** — See your mockup in real-time before downloading.
@@ -99,8 +99,8 @@ For Cloudflare deployments, add it as a Worker secret with
 When no key is configured, or the image service is unavailable, the studio
 automatically applies a built-in local illustration. Uploaded images are never
 sent to the image provider. When AI generation is explicitly started, the
-entered prompt, generation type, and selected presentation format are sent to
-OpenAI to create the image.
+entered prompt, generation type, selected rendering style, and presentation
+format are sent to OpenAI to create the image.
 Generated images are returned as data URLs and composed locally, so Canvas PNG
 export and printing do not depend on cross-origin image access.
 
