@@ -252,6 +252,116 @@ const aiRenderStyles: {
   },
 ];
 
+type AiSceneFormat = "wall" | "desk" | "stair";
+
+interface AiQuickPrompt {
+  id: string;
+  labelFr: string;
+  labelEn: string;
+  promptFr: string;
+  promptEn: string;
+  kind: "artwork" | "scene";
+  format?: AiSceneFormat;
+  style: AiRenderStyle;
+}
+
+const aiQuickPrompts: AiQuickPrompt[] = [
+  {
+    id: "wall-light",
+    labelFr: "Mural · mur clair",
+    labelEn: "Wall · light wall",
+    promptFr:
+      "Photographie d’intérieur lumineuse, mur blanc cassé avec une zone plane et dégagée au centre pour composer un calendrier mural, lumière naturelle diffuse, moulures discrètes et plante éloignée, tons crème et lin, sans texte ni objet sur la zone libre.",
+    promptEn:
+      "Bright interior photograph, warm-white wall with a clear flat area in the center for composing a wall calendar, soft natural daylight, subtle trim and a distant plant, cream and linen tones, no text or objects in the clear area.",
+    kind: "scene",
+    format: "wall",
+    style: "studio",
+  },
+  {
+    id: "wall-wood",
+    labelFr: "Mural · bois chaleureux",
+    labelEn: "Wall · warm wood",
+    promptFr:
+      "Intérieur chaleureux avec un pan de mur en bois clair et une grande zone libre, cadrage frontal pour un calendrier mural, lumière dorée de fin d’après-midi, texture naturelle du bois, décoration discrète et accueillante.",
+    promptEn:
+      "Warm interior with a light-wood wall and a large clear area, front-facing composition for a wall calendar, golden late-afternoon light, natural wood grain, restrained and welcoming decor.",
+    kind: "scene",
+    format: "wall",
+    style: "warm-interior",
+  },
+  {
+    id: "desk-worktop",
+    labelFr: "Bureau · plan de travail",
+    labelEn: "Desk · worktop",
+    promptFr:
+      "Scène photo d’un plan de travail en chêne clair, lumière de fenêtre douce, tasse en céramique et petite plante placées sur les côtés, espace central dégagé et vu de face pour un calendrier de bureau, ambiance chaleureuse et naturelle.",
+    promptEn:
+      "Photographic scene of a pale oak worktop in soft window light, a ceramic cup and small plant placed at the edges, clear front-facing space in the center for a desk calendar, warm natural atmosphere.",
+    kind: "scene",
+    format: "desk",
+    style: "warm-interior",
+  },
+  {
+    id: "desk-studio",
+    labelFr: "Bureau · studio épuré",
+    labelEn: "Desk · clean studio",
+    promptFr:
+      "Mise en scène produit sur un bureau studio minimaliste, surface ivoire mate, fond neutre clair, lumière maîtrisée et ombre douce, espace frontal dégagé au centre pour un calendrier de bureau, composition catalogue premium.",
+    promptEn:
+      "Product scene on a minimalist studio desk, matte ivory surface, clean light neutral background, controlled lighting and soft shadow, clear front-facing space in the center for a desk calendar, premium catalogue composition.",
+    kind: "scene",
+    format: "desk",
+    style: "studio",
+  },
+  {
+    id: "staircase-wall",
+    labelFr: "Escalier · accroché au mur",
+    labelEn: "Stairs · wall display",
+    promptFr:
+      "Photographie éditoriale d’une cage d’escalier contemporaine, marches en chêne clair, mur lumineux avec une zone plane dégagée au-dessus des marches pour composer un calendrier accroché, lumière naturelle venant d’une fenêtre, lignes architecturales élégantes.",
+    promptEn:
+      "Editorial photograph of a contemporary staircase, pale oak steps and a bright wall with a clear flat area above the stairs for composing a hanging calendar, natural window light, elegant architectural lines.",
+    kind: "scene",
+    format: "stair",
+    style: "editorial",
+  },
+  {
+    id: "stair-step",
+    labelFr: "Escalier · posé sur une marche",
+    labelEn: "Stairs · placed on a step",
+    promptFr:
+      "Scène d’escalier accueillante avec marches en bois naturel et garde-corps sobre, composition frontale, lumière douce et chaude, une marche large et dégagée au premier plan pour mettre en scène un calendrier posé, matières réalistes et ambiance calme.",
+    promptEn:
+      "Welcoming staircase scene with natural wood steps and a simple railing, front-facing composition, soft warm light, a wide clear foreground step for staging a calendar, realistic materials and a calm atmosphere.",
+    kind: "scene",
+    format: "stair",
+    style: "warm-interior",
+  },
+  {
+    id: "spring-landscape",
+    labelFr: "Visuel · paysage printanier",
+    labelEn: "Artwork · spring landscape",
+    promptFr:
+      "Paysage printanier photographique au lever du jour, prairie fleurie au premier plan, collines douces et brume légère à l’horizon, lumière naturelle crédible, palette fraîche et équilibrée, sans texte ni éléments graphiques.",
+    promptEn:
+      "Photographic spring landscape at sunrise, flowering meadow in the foreground, gentle hills and light mist on the horizon, believable natural light, fresh balanced palette, no text or graphic elements.",
+    kind: "artwork",
+    style: "photorealistic",
+  },
+  {
+    id: "autumn-forest",
+    labelFr: "Visuel · forêt d’automne",
+    labelEn: "Artwork · autumn forest",
+    promptFr:
+      "Forêt d’automne en photographie éditoriale, feuillages ambre et cuivre, sentier paisible, lumière chaude filtrant entre les arbres, profondeur de champ naturelle, composition soignée sans texte ni calendrier.",
+    promptEn:
+      "Editorial photograph of an autumn forest, amber and copper leaves, a quiet path, warm light filtering through trees, natural depth of field, considered composition with no text or calendar.",
+    kind: "artwork",
+    style: "editorial",
+  },
+];
+
 const styles: {
   id: CalendarStyle;
   name: string;
@@ -2156,9 +2266,7 @@ export default function CalendarStudio() {
   );
   const [aiRenderStyle, setAiRenderStyle] =
     useState<AiRenderStyle>("photorealistic");
-  const [sceneFormat, setSceneFormat] = useState<"wall" | "desk" | "stair">(
-    "wall"
-  );
+  const [sceneFormat, setSceneFormat] = useState<AiSceneFormat>("wall");
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [generationNotice, setGenerationNotice] = useState<string | null>(null);
   const [isReadingCustomImage, setIsReadingCustomImage] = useState(false);
@@ -2591,6 +2699,20 @@ export default function CalendarStudio() {
     } finally {
       setIsGeneratingImage(false);
     }
+  };
+
+  const handleQuickPromptSelect = (suggestion: AiQuickPrompt) => {
+    setAiPrompt(
+      language === "fr" ? suggestion.promptFr : suggestion.promptEn
+    );
+    setAiGenerationType(suggestion.kind);
+    setAiRenderStyle(suggestion.style);
+    if (suggestion.format) {
+      setSceneFormat(suggestion.format);
+      setMode(suggestion.format);
+    }
+    setError(null);
+    setGenerationNotice(null);
   };
 
   const captureProjectState = (): CalendarProjectState => ({
@@ -4426,6 +4548,56 @@ export default function CalendarStudio() {
               className="mt-1 w-full resize-y rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-100"
             />
           </label>
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-stone-600">
+              {language === "fr" ? "Suggestions de prompts rapides" : "Quick prompt suggestions"}
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {aiQuickPrompts.map((suggestion) => {
+                const label =
+                  language === "fr"
+                    ? suggestion.labelFr
+                    : suggestion.labelEn;
+                const styleLabel =
+                  language === "fr"
+                    ? aiRenderStyles.find(
+                        (item) => item.id === suggestion.style
+                      )?.labelFr
+                    : aiRenderStyles.find(
+                        (item) => item.id === suggestion.style
+                      )?.labelEn;
+                return (
+                  <button
+                    key={suggestion.id}
+                    type="button"
+                    onClick={() => handleQuickPromptSelect(suggestion)}
+                    aria-label={
+                      language === "fr"
+                        ? `Préremplir le prompt : ${label}, style ${styleLabel}`
+                        : `Fill prompt: ${label}, ${styleLabel} style`
+                    }
+                    title={
+                      language === "fr"
+                        ? "Préremplit le prompt et ses réglages; vous pourrez les modifier avant la génération."
+                        : "Fills the prompt and its settings; you can edit them before generating."
+                    }
+                    className="flex min-h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-left text-[11px] font-medium leading-tight text-stone-700 transition hover:border-violet-400 hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                  >
+                    <Icon
+                      icon="mdi:lightning-bolt-outline"
+                      className="h-3.5 w-3.5 shrink-0 text-violet-700"
+                    />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-[10px] leading-relaxed text-stone-500">
+              {language === "fr"
+                ? "Un clic préremplit le thème, le type, le style et le format utile. Modifiez le texte avant de lancer la génération."
+                : "One click fills the theme, type, style, and relevant format. Edit the text before starting generation."}
+            </p>
+          </div>
           <p className="text-[11px] leading-relaxed text-stone-500">
             {language === "fr"
               ? "Le thème, le type et le format sont envoyés au service IA lorsque vous lancez la génération. Vos images importées restent dans le navigateur. Les rendus reçus sont intégrés localement pour l’export PNG et l’impression."
