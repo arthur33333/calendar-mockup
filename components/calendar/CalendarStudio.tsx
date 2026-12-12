@@ -34,6 +34,15 @@ interface CalendarEvent {
   color: CalendarEventColor;
 }
 
+interface LastEventDuplication {
+  eventIds: string[];
+  scope: EventDuplicationScope;
+  sourceYear: number;
+  targetYear: number;
+  sourceMonth: number;
+  targetMonth: number;
+}
+
 interface CalendarEventExport {
   format: "calendar-studio-events";
   version: 1;
@@ -1418,6 +1427,8 @@ export default function CalendarStudio() {
   const [duplicateSourceMonth, setDuplicateSourceMonth] = useState(0);
   const [duplicateTargetMonth, setDuplicateTargetMonth] = useState(0);
   const [skipExactDuplicates, setSkipExactDuplicates] = useState(true);
+  const [lastDuplication, setLastDuplication] =
+    useState<LastEventDuplication | null>(null);
   const [eventDate, setEventDate] = useState("2027-01-01");
   const [eventLabel, setEventLabel] = useState("");
   const [eventColor, setEventColor] =
@@ -1487,6 +1498,10 @@ export default function CalendarStudio() {
     (item) => item.dayAdjusted
   ).length;
   const duplicateCount = duplicatePlanToAdd.length;
+  const currentEventIds = new Set(events.map((item) => item.id));
+  const undoableDuplicateCount = lastDuplication
+    ? lastDuplication.eventIds.filter((id) => currentEventIds.has(id)).length
+    : 0;
 
   useEffect(() => {
     try {
@@ -1772,6 +1787,26 @@ export default function CalendarStudio() {
     }
 
     const now = Date.now();
+    const usedIds = new Set(events.map((item) => item.id));
+    const copies = duplicatePlanToAdd.map(({ event: source, date }, index) => {
+      let id = `copy-${now}-${index}`;
+      let suffix = 1;
+      while (usedIds.has(id)) {
+        id = `copy-${now}-${index}-${suffix}`;
+        suffix += 1;
+      }
+      usedIds.add(id);
+      return { ...source, id, date };
+    });
+
+    setLastDuplication({
+      eventIds: copies.map((item) => item.id),
+      scope: duplicateScope,
+      sourceYear: duplicateSourceYear,
+      targetYear: duplicateTargetYear,
+      sourceMonth: duplicateSourceMonth,
+      targetMonth: duplicateTargetMonth,
+    });
     setYear(duplicateTargetYear);
     if (duplicateScope === "month") {
       setMonth(duplicateTargetMonth);
@@ -1781,39 +1816,30 @@ export default function CalendarStudio() {
       setMonth(-1);
       setEventDate(dateKey(duplicateTargetYear, 0, 1));
     }
-    setEvents((current) => {
-      const usedIds = new Set(current.map((item) => item.id));
-      const identities = new Set(current.map(eventIdentity));
-      const copies: CalendarEvent[] = [];
-
-      duplicatePlan.forEach(({ event: source, date }, index) => {
-        const identity = eventIdentity({
-          date,
-          label: source.label,
-          color: source.color,
-        });
-        if (skipExactDuplicates && identities.has(identity)) return;
-        identities.add(identity);
-
-        let id = `copy-${now}-${index}`;
-        let suffix = 1;
-        while (usedIds.has(id)) {
-          id = `copy-${now}-${index}-${suffix}`;
-          suffix += 1;
-        }
-        usedIds.add(id);
-        copies.push({ ...source, id, date });
-      });
-
-      return [...current, ...copies].sort((left, right) =>
+    setEvents((current) =>
+      [...current, ...copies].sort((left, right) =>
         left.date.localeCompare(right.date)
-      );
-    });
+      )
+    );
 
     setEventNotice(
       language === "fr"
         ? `${duplicateCount} événement(s) dupliqué(s)${duplicateAdjustedCount > 0 ? ` · ${duplicateAdjustedCount} date(s) ajustée(s) au dernier jour valide` : ""}.`
         : `${duplicateCount} event(s) duplicated${duplicateAdjustedCount > 0 ? ` · ${duplicateAdjustedCount} date(s) adjusted to the last valid day` : ""}.`
+    );
+  };
+
+  const handleUndoDuplication = () => {
+    if (!lastDuplication || undoableDuplicateCount === 0) return;
+    const duplicatedIds = new Set(lastDuplication.eventIds);
+    setEvents((current) =>
+      current.filter((item) => !duplicatedIds.has(item.id))
+    );
+    setLastDuplication(null);
+    setEventNotice(
+      language === "fr"
+        ? `Duplication annulée : ${undoableDuplicateCount} événement(s) retiré(s).`
+        : `Duplication undone: ${undoableDuplicateCount} event(s) removed.`
     );
   };
 
@@ -2431,6 +2457,24 @@ export default function CalendarStudio() {
                 ? "Dupliquer vers l’année cible"
                 : "Duplicate to target year"}
             </button>
+            {lastDuplication && undoableDuplicateCount > 0 && (
+              <button
+                type="button"
+                onClick={handleUndoDuplication}
+                className="w-full rounded-lg border border-amber-700 bg-amber-50 px-2 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
+              >
+                {language === "fr"
+                  ? "Annuler la dernière duplication"
+                  : "Undo last duplication"}
+                {" · "}
+                {undoableDuplicateCount}{" "}
+                {language === "fr" ? "événement(s)" : "event(s)"}
+                {" — "}
+                {lastDuplication.scope === "month"
+                  ? `${monthNames[lastDuplication.targetMonth]} ${lastDuplication.targetYear}`
+                  : `${lastDuplication.sourceYear} → ${lastDuplication.targetYear}`}
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <button
