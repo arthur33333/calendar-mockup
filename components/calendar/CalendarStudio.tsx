@@ -50,6 +50,32 @@ interface CalendarEvent {
   color: CalendarEventColor;
 }
 
+interface CalendarProjectState {
+  mode: PresentationMode;
+  styleId: CalendarStyle;
+  year: number;
+  month: number;
+  monthCount: MonthCount;
+  printPaper: PrintPaper;
+  printOrientation: PrintOrientation;
+  language: CalendarLanguage;
+  weekStartsOn: WeekStartsOn;
+  showHolidays: boolean;
+  holidayRegion: HolidayRegion;
+  title: string;
+  events: CalendarEvent[];
+  selectedVisualId: string | null;
+  customImageDataUrl: string | null;
+}
+
+interface SavedCalendarProject {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  state: CalendarProjectState;
+}
+
 interface LastEventDuplication {
   eventIds: string[];
   scope: EventDuplicationScope;
@@ -65,6 +91,14 @@ interface CalendarEventExport {
   exportedAt: string;
   selectedYear: number;
   events: (CalendarEvent & { colorHex: string })[];
+}
+
+interface CalendarProjectDocument {
+  format: "calendar-studio-project";
+  version: 1;
+  exportedAt: string;
+  name: string;
+  state: CalendarProjectState;
 }
 
 interface CalendarHoliday {
@@ -87,7 +121,9 @@ const eventColors: {
 ];
 
 const EVENT_STORAGE_KEY = "calendar-studio-events-v1";
+const PROJECT_STORAGE_KEY = "calendar-studio-projects-v1";
 const MAX_EVENT_IMPORT_SIZE = 5 * 1024 * 1024;
+const MAX_PROJECT_FILE_SIZE = 15 * 1024 * 1024;
 const MAX_IMPORTED_EVENTS = 10000;
 
 const modes: {
@@ -373,6 +409,186 @@ function parseCalendarEventExport(
   }
 
   return events.sort((left, right) => left.date.localeCompare(right.date));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseCalendarProjectState(
+  value: unknown,
+  language: CalendarLanguage
+): CalendarProjectState {
+  const invalid = (fr: string, en: string): never => {
+    throw new Error(language === "fr" ? fr : en);
+  };
+  if (!isRecord(value)) {
+    return invalid("Les réglages du projet sont invalides.", "Project settings are invalid.");
+  }
+
+  const state = value;
+  if (!modes.some((item) => item.id === state.mode)) {
+    return invalid("Le format de mockup est invalide.", "The mockup format is invalid.");
+  }
+  if (!styles.some((item) => item.id === state.styleId)) {
+    return invalid("Le style graphique est invalide.", "The visual style is invalid.");
+  }
+  if (
+    typeof state.year !== "number" ||
+    !Number.isInteger(state.year) ||
+    state.year < 1 ||
+    state.year > 9999
+  ) {
+    return invalid("L’année du projet est invalide.", "The project year is invalid.");
+  }
+  if (
+    typeof state.month !== "number" ||
+    !Number.isInteger(state.month) ||
+    state.month < -1 ||
+    state.month > 11
+  ) {
+    return invalid("Le mois du projet est invalide.", "The project month is invalid.");
+  }
+  if (![1, 3, 6, 12].includes(state.monthCount as number)) {
+    return invalid("La durée multi-mois est invalide.", "The multi-month duration is invalid.");
+  }
+  if (state.printPaper !== "A4" && state.printPaper !== "Letter") {
+    return invalid("Le format papier est invalide.", "The print paper size is invalid.");
+  }
+  if (
+    state.printOrientation !== "portrait" &&
+    state.printOrientation !== "landscape"
+  ) {
+    return invalid("L’orientation d’impression est invalide.", "The print orientation is invalid.");
+  }
+  if (state.language !== "fr" && state.language !== "en") {
+    return invalid("La langue du calendrier est invalide.", "The calendar language is invalid.");
+  }
+  if (state.weekStartsOn !== 0 && state.weekStartsOn !== 1) {
+    return invalid("Le premier jour de la semaine est invalide.", "The week start day is invalid.");
+  }
+  if (typeof state.showHolidays !== "boolean") {
+    return invalid("Le réglage des jours fériés est invalide.", "The holiday setting is invalid.");
+  }
+  if (
+    state.holidayRegion !== "fr" &&
+    state.holidayRegion !== "us" &&
+    state.holidayRegion !== "both"
+  ) {
+    return invalid("La région des jours fériés est invalide.", "The holiday region is invalid.");
+  }
+  if (typeof state.title !== "string" || state.title.length > 36) {
+    return invalid("Le titre du projet est invalide.", "The project title is invalid.");
+  }
+  if (
+    state.selectedVisualId !== null &&
+    (typeof state.selectedVisualId !== "string" ||
+      !calendarVisuals.some((visual) => visual.id === state.selectedVisualId))
+  ) {
+    return invalid("Le visuel intégré est introuvable.", "The selected built-in visual was not found.");
+  }
+  if (
+    state.customImageDataUrl !== null &&
+    (typeof state.customImageDataUrl !== "string" ||
+      state.customImageDataUrl.length > MAX_FILE_SIZE * 1.4 + 1024 ||
+      !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+        state.customImageDataUrl
+      ))
+  ) {
+    return invalid("L’image personnalisée du projet est invalide.", "The project's custom image is invalid.");
+  }
+  if (state.selectedVisualId !== null && state.customImageDataUrl !== null) {
+    return invalid(
+      "Le projet ne peut contenir qu’un seul visuel actif.",
+      "A project can only contain one active visual."
+    );
+  }
+
+  const eventExport = {
+    format: "calendar-studio-events",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    selectedYear: state.year,
+    events: state.events,
+  };
+  const events = parseCalendarEventExport(eventExport, language);
+  return {
+    mode: state.mode as PresentationMode,
+    styleId: state.styleId as CalendarStyle,
+    year: state.year,
+    month: state.month,
+    monthCount: state.monthCount as MonthCount,
+    printPaper: state.printPaper,
+    printOrientation: state.printOrientation,
+    language: state.language,
+    weekStartsOn: state.weekStartsOn,
+    showHolidays: state.showHolidays,
+    holidayRegion: state.holidayRegion,
+    title: state.title,
+    events,
+    selectedVisualId: state.selectedVisualId,
+    customImageDataUrl: state.customImageDataUrl,
+  };
+}
+
+function parseCalendarProjectDocument(
+  value: unknown,
+  language: CalendarLanguage
+): { name: string; state: CalendarProjectState } {
+  const invalid = (fr: string, en: string): never => {
+    throw new Error(language === "fr" ? fr : en);
+  };
+  if (!isRecord(value)) {
+    return invalid("Le fichier JSON doit être un objet projet.", "The JSON file must be a project object.");
+  }
+  if (value.format !== "calendar-studio-project") {
+    return invalid("Ce fichier n’est pas un projet du studio.", "This file is not a studio project.");
+  }
+  if (value.version !== 1) {
+    return invalid("Cette version du projet n’est pas prise en charge.", "This project version is not supported.");
+  }
+  if (
+    typeof value.exportedAt !== "string" ||
+    !Number.isFinite(Date.parse(value.exportedAt))
+  ) {
+    return invalid("La date d’export du projet est invalide.", "The project export timestamp is invalid.");
+  }
+  if (
+    typeof value.name !== "string" ||
+    value.name.trim().length === 0 ||
+    value.name.length > 60
+  ) {
+    return invalid("Le nom du projet doit contenir 1 à 60 caractères.", "The project name must contain 1 to 60 characters.");
+  }
+  return {
+    name: value.name.trim(),
+    state: parseCalendarProjectState(value.state, language),
+  };
+}
+
+function parseSavedCalendarProject(value: unknown): SavedCalendarProject {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    value.id.length === 0 ||
+    value.id.length > 120 ||
+    typeof value.name !== "string" ||
+    value.name.trim().length === 0 ||
+    value.name.length > 60 ||
+    typeof value.createdAt !== "string" ||
+    !Number.isFinite(Date.parse(value.createdAt)) ||
+    typeof value.updatedAt !== "string" ||
+    !Number.isFinite(Date.parse(value.updatedAt))
+  ) {
+    throw new Error("Un projet enregistré contient des métadonnées invalides.");
+  }
+  return {
+    id: value.id,
+    name: value.name.trim(),
+    createdAt: value.createdAt,
+    updatedAt: value.updatedAt,
+    state: parseCalendarProjectState(value.state, "fr"),
+  };
 }
 
 function mergeCalendarEvents(
@@ -1500,6 +1716,15 @@ export default function CalendarStudio() {
   const [title, setTitle] = useState("Mon calendrier");
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [eventStorageReady, setEventStorageReady] = useState(false);
+  const [savedProjects, setSavedProjects] = useState<SavedCalendarProject[]>([]);
+  const [projectStorageReady, setProjectStorageReady] = useState(false);
+  const [loadedProjectId, setLoadedProjectId] = useState<string | null>(null);
+  const [projectName, setProjectName] = useState("Mon projet calendrier");
+  const [renamingProjectId, setRenamingProjectId] = useState<string | null>(
+    null
+  );
+  const [renameProjectName, setRenameProjectName] = useState("");
+  const [projectNotice, setProjectNotice] = useState<string | null>(null);
   const [eventImportMode, setEventImportMode] = useState<"merge" | "replace">(
     "merge"
   );
@@ -1517,7 +1742,10 @@ export default function CalendarStudio() {
   const [eventColor, setEventColor] =
     useState<CalendarEventColor>("coral");
   const [eventNotice, setEventNotice] = useState<string | null>(null);
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [customImageDataUrl, setCustomImageDataUrl] = useState<string | null>(
+    null
+  );
+  const [isReadingCustomImage, setIsReadingCustomImage] = useState(false);
   const [selectedVisualId, setSelectedVisualId] = useState<string | null>(null);
   const [visualCategory, setVisualCategory] = useState<
     "all" | CalendarVisualCategoryId
@@ -1532,6 +1760,8 @@ export default function CalendarStudio() {
     useState<BulkExportProgress | null>(null);
   const [isBulkExporting, setIsBulkExporting] = useState(false);
   const importFileRef = useRef<HTMLInputElement>(null);
+  const projectFileRef = useRef<HTMLInputElement>(null);
+  const imageReaderRef = useRef<FileReader | null>(null);
 
   const style = styles.find((item) => item.id === styleId) ?? styles[0];
   const monthNames = getMonthNames(language);
@@ -1551,7 +1781,8 @@ export default function CalendarStudio() {
         .includes(normalizedVisualQuery);
     return matchesCategory && matchesQuery;
   });
-  const imageSourceUrl = imageUrl ?? selectedVisual?.src ?? null;
+  const imageSourceUrl =
+    customImageDataUrl ?? selectedVisual?.src ?? null;
   const duplicateSourceEvents = events.filter((item) => {
     const matchesYear = Number(item.date.slice(0, 4)) === duplicateSourceYear;
     return (
@@ -1614,6 +1845,52 @@ export default function CalendarStudio() {
       setError(
         "Impossible de lire les événements enregistrés dans ce navigateur."
       );
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      const savedProjectsJson =
+        window.localStorage.getItem(PROJECT_STORAGE_KEY);
+      if (!savedProjectsJson) {
+        setProjectStorageReady(true);
+        return;
+      }
+
+      const parsed: unknown = JSON.parse(savedProjectsJson);
+      if (!Array.isArray(parsed)) {
+        throw new Error("Saved calendar projects must be an array.");
+      }
+
+      const loadedProjects: SavedCalendarProject[] = [];
+      const ids = new Set<string>();
+      let invalidCount = 0;
+      parsed.forEach((value) => {
+        try {
+          const project = parseSavedCalendarProject(value);
+          if (ids.has(project.id)) {
+            throw new Error("Duplicate saved project ID.");
+          }
+          ids.add(project.id);
+          loadedProjects.push(project);
+        } catch (projectError) {
+          console.error("Ignoring invalid saved calendar project:", projectError);
+          invalidCount += 1;
+        }
+      });
+      setSavedProjects(loadedProjects);
+      if (invalidCount > 0) {
+        setError(
+          `${invalidCount} projet(s) enregistré(s) invalide(s) ont été ignorés.`
+        );
+      }
+      setProjectStorageReady(true);
+    } catch (storageError) {
+      console.error("Could not load saved calendar projects:", storageError);
+      setError(
+        "Impossible de lire les projets enregistrés dans ce navigateur."
+      );
+      setProjectStorageReady(true);
     }
   }, []);
 
@@ -1692,13 +1969,6 @@ export default function CalendarStudio() {
     printOrientation,
   ]);
 
-  useEffect(
-    () => () => {
-      if (imageUrl) URL.revokeObjectURL(imageUrl);
-    },
-    [imageUrl]
-  );
-
   const handleImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -1715,17 +1985,354 @@ export default function CalendarStudio() {
       return;
     }
 
-    setImage(null);
-    setSelectedVisualId(null);
-    setImageUrl(URL.createObjectURL(file));
+    const previousReader = imageReaderRef.current;
+    imageReaderRef.current = null;
+    previousReader?.abort();
+    const reader = new FileReader();
+    imageReaderRef.current = reader;
+    setIsReadingCustomImage(true);
+    reader.onload = () => {
+      if (imageReaderRef.current !== reader) return;
+      imageReaderRef.current = null;
+      if (typeof reader.result !== "string") {
+        setError("Impossible de lire le fichier image.");
+        setIsReadingCustomImage(false);
+        return;
+      }
+      if (reader.result !== imageSourceUrl) setImage(null);
+      setSelectedVisualId(null);
+      setCustomImageDataUrl(reader.result);
+      setIsReadingCustomImage(false);
+    };
+    reader.onerror = () => {
+      if (imageReaderRef.current !== reader) return;
+      imageReaderRef.current = null;
+      console.error("Could not read uploaded calendar image:", reader.error);
+      setError("Impossible de lire le fichier image.");
+      setIsReadingCustomImage(false);
+    };
+    reader.onabort = () => {
+      if (imageReaderRef.current !== reader) return;
+      imageReaderRef.current = null;
+      setError("La lecture du fichier image a été interrompue.");
+      setIsReadingCustomImage(false);
+    };
+    try {
+      reader.readAsDataURL(file);
+    } catch (imageError) {
+      console.error("Could not start reading uploaded calendar image:", imageError);
+      setError("Impossible de lire le fichier image.");
+      setIsReadingCustomImage(false);
+    }
     event.target.value = "";
   };
 
   const handleVisualSelect = (visualId: string) => {
     setError(null);
-    setImage(null);
-    setImageUrl(null);
+    const pendingReader = imageReaderRef.current;
+    imageReaderRef.current = null;
+    pendingReader?.abort();
+    setIsReadingCustomImage(false);
+    const visualUrl =
+      calendarVisuals.find((visual) => visual.id === visualId)?.src ?? null;
+    if (visualUrl !== imageSourceUrl) setImage(null);
+    setCustomImageDataUrl(null);
     setSelectedVisualId(visualId);
+  };
+
+  const captureProjectState = (): CalendarProjectState => ({
+    mode,
+    styleId,
+    year,
+    month,
+    monthCount,
+    printPaper,
+    printOrientation,
+    language,
+    weekStartsOn,
+    showHolidays,
+    holidayRegion,
+    title,
+    events,
+    selectedVisualId,
+    customImageDataUrl,
+  });
+
+  const persistSavedProjects = (nextProjects: SavedCalendarProject[]) => {
+    try {
+      window.localStorage.setItem(
+        PROJECT_STORAGE_KEY,
+        JSON.stringify(nextProjects)
+      );
+      setSavedProjects(nextProjects);
+      setError(null);
+      return true;
+    } catch (storageError) {
+      console.error("Could not save calendar projects:", storageError);
+      setError(
+        language === "fr"
+          ? "Impossible d’enregistrer le projet localement. Vérifiez l’espace de stockage ou exportez-le en JSON."
+          : "Could not save the project locally. Check storage space or export it as JSON."
+      );
+      return false;
+    }
+  };
+
+  const applyProjectState = (state: CalendarProjectState) => {
+    const pendingReader = imageReaderRef.current;
+    imageReaderRef.current = null;
+    pendingReader?.abort();
+    setIsReadingCustomImage(false);
+
+    const nextVisualUrl =
+      state.customImageDataUrl ??
+      calendarVisuals.find((visual) => visual.id === state.selectedVisualId)
+        ?.src ??
+      null;
+    if (nextVisualUrl !== imageSourceUrl || nextVisualUrl === null) {
+      setImage(null);
+    }
+    setMode(state.mode);
+    setStyleId(state.styleId);
+    setYear(state.year);
+    setMonth(state.month);
+    setMonthCount(state.monthCount);
+    setPrintPaper(state.printPaper);
+    setPrintOrientation(state.printOrientation);
+    setLanguage(state.language);
+    setWeekStartsOn(state.weekStartsOn);
+    setShowHolidays(state.showHolidays);
+    setHolidayRegion(state.holidayRegion);
+    setTitle(state.title);
+    setEvents(state.events);
+    setSelectedVisualId(state.selectedVisualId);
+    setCustomImageDataUrl(state.customImageDataUrl);
+    setEventDate(dateKey(state.year, 0, 1));
+    setEventLabel("");
+    setLastDuplication(null);
+    setError(null);
+    setEventNotice(null);
+  };
+
+  const handleSaveProject = () => {
+    const name = projectName.trim();
+    if (name.length === 0 || name.length > 60) {
+      setError(
+        language === "fr"
+          ? "Le nom du projet doit contenir 1 à 60 caractères."
+          : "The project name must contain 1 to 60 characters."
+      );
+      return;
+    }
+    if (!projectStorageReady || isReadingCustomImage) {
+      setError(
+        language === "fr"
+          ? "Attendez la fin du chargement avant d’enregistrer le projet."
+          : "Wait for loading to finish before saving the project."
+      );
+      return;
+    }
+
+    const existing = savedProjects.find(
+      (project) => project.id === loadedProjectId
+    );
+    const now = new Date().toISOString();
+    let id = existing?.id ?? `project-${Date.now()}`;
+    let suffix = 1;
+    while (!existing && savedProjects.some((project) => project.id === id)) {
+      id = `project-${Date.now()}-${suffix}`;
+      suffix += 1;
+    }
+    const project: SavedCalendarProject = {
+      id,
+      name,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      state: captureProjectState(),
+    };
+    const nextProjects = existing
+      ? savedProjects.map((item) => (item.id === id ? project : item))
+      : [project, ...savedProjects];
+
+    if (persistSavedProjects(nextProjects)) {
+      setLoadedProjectId(id);
+      setProjectName(name);
+      setProjectNotice(
+        language === "fr"
+          ? `Projet « ${name} » enregistré.`
+          : `Project “${name}” saved.`
+      );
+    }
+  };
+
+  const handleLoadProject = (project: SavedCalendarProject) => {
+    applyProjectState(project.state);
+    setLoadedProjectId(project.id);
+    setProjectName(project.name);
+    setProjectNotice(
+      language === "fr"
+        ? `Projet « ${project.name} » chargé.`
+        : `Project “${project.name}” loaded.`
+    );
+  };
+
+  const handleRenameProject = (projectId: string) => {
+    const name = renameProjectName.trim();
+    if (name.length === 0 || name.length > 60) {
+      setError(
+        language === "fr"
+          ? "Le nom du projet doit contenir 1 à 60 caractères."
+          : "The project name must contain 1 to 60 characters."
+      );
+      return;
+    }
+    const target = savedProjects.find((project) => project.id === projectId);
+    if (!target) {
+      setError(
+        language === "fr"
+          ? "Le projet à renommer est introuvable."
+          : "The project to rename could not be found."
+      );
+      return;
+    }
+
+    const updatedAt = new Date().toISOString();
+    const nextProjects = savedProjects.map((project) =>
+      project.id === projectId
+        ? { ...project, name, updatedAt }
+        : project
+    );
+    if (persistSavedProjects(nextProjects)) {
+      if (loadedProjectId === projectId) setProjectName(name);
+      setRenamingProjectId(null);
+      setProjectNotice(
+        language === "fr"
+          ? `Projet renommé en « ${name} ».`
+          : `Project renamed to “${name}”.`
+      );
+    }
+  };
+
+  const handleDeleteProject = (project: SavedCalendarProject) => {
+    const confirmed = window.confirm(
+      language === "fr"
+        ? `Supprimer le projet « ${project.name} » ?`
+        : `Delete project “${project.name}”?`
+    );
+    if (!confirmed) return;
+
+    const nextProjects = savedProjects.filter(
+      (item) => item.id !== project.id
+    );
+    if (persistSavedProjects(nextProjects)) {
+      if (loadedProjectId === project.id) {
+        setLoadedProjectId(null);
+        setProjectName("Mon projet calendrier");
+      }
+      if (renamingProjectId === project.id) setRenamingProjectId(null);
+      setProjectNotice(
+        language === "fr"
+          ? `Projet « ${project.name} » supprimé.`
+          : `Project “${project.name}” deleted.`
+      );
+    }
+  };
+
+  const handleExportProject = () => {
+    if (isReadingCustomImage) {
+      setError(
+        language === "fr"
+          ? "Attendez la fin du chargement de l’image avant l’export."
+          : "Wait for the image to finish loading before exporting."
+      );
+      return;
+    }
+    const name = projectName.trim();
+    if (name.length === 0 || name.length > 60) {
+      setError(
+        language === "fr"
+          ? "Le nom du projet doit contenir 1 à 60 caractères."
+          : "The project name must contain 1 to 60 characters."
+      );
+      return;
+    }
+
+    try {
+      const payload: CalendarProjectDocument = {
+        format: "calendar-studio-project",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        name,
+        state: captureProjectState(),
+      };
+      const slug = name
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      downloadBlob(
+        new Blob([JSON.stringify(payload, null, 2)], {
+          type: "application/json;charset=utf-8",
+        }),
+        `${slug || "calendar-project"}.json`
+      );
+      setError(null);
+      setProjectNotice(
+        language === "fr"
+          ? "Fichier projet JSON téléchargé."
+          : "Project JSON file downloaded."
+      );
+    } catch (exportError) {
+      console.error("Could not export calendar project:", exportError);
+      setError(
+        language === "fr"
+          ? "Impossible d’exporter le projet en JSON."
+          : "Could not export the project as JSON."
+      );
+    }
+  };
+
+  const handleImportProject = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > MAX_PROJECT_FILE_SIZE) {
+      setError(
+        language === "fr"
+          ? "Le fichier projet dépasse la limite de 15 Mo."
+          : "The project file exceeds the 15 MB limit."
+      );
+      return;
+    }
+
+    try {
+      const value: unknown = JSON.parse(await file.text());
+      const project = parseCalendarProjectDocument(value, language);
+      applyProjectState(project.state);
+      setProjectName(project.name);
+      setLoadedProjectId(null);
+      setProjectNotice(
+        language === "fr"
+          ? `Projet « ${project.name} » importé. Enregistrez-le pour l’ajouter à vos projets locaux.`
+          : `Project “${project.name}” imported. Save it to add it to your local projects.`
+      );
+    } catch (importError) {
+      console.error("Could not import calendar project:", importError);
+      const detail =
+        importError instanceof Error
+          ? importError.message
+          : language === "fr"
+            ? "Le contenu du fichier est invalide."
+            : "The file contents are invalid.";
+      setError(
+        language === "fr"
+          ? `Import du projet impossible : ${detail}`
+          : `Project import failed: ${detail}`
+      );
+    }
   };
 
   const handleAddEvent = () => {
@@ -2136,6 +2743,191 @@ export default function CalendarStudio() {
             Personnalisez votre création, le résultat se met à jour en direct.
           </p>
         </div>
+
+        <fieldset className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4">
+          <legend className="px-1 text-sm font-semibold text-stone-800">
+            {language === "fr" ? "Projet" : "Project"}
+          </legend>
+          <label className="block text-xs font-medium text-stone-600">
+            {language === "fr" ? "Nom du projet" : "Project name"}
+            <input
+              value={projectName}
+              maxLength={60}
+              onChange={(event) => setProjectName(event.target.value)}
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-sm text-stone-800"
+              placeholder={
+                language === "fr" ? "Ex. Calendrier familial" : "e.g. Family calendar"
+              }
+            />
+          </label>
+          {loadedProjectId && (
+            <p className="text-xs text-stone-500">
+              {language === "fr" ? "Projet chargé :" : "Loaded project:"}{" "}
+              {savedProjects.find((item) => item.id === loadedProjectId)?.name}
+            </p>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleSaveProject}
+              disabled={!projectStorageReady || isReadingCustomImage}
+              className="flex items-center justify-center gap-1.5 rounded-lg bg-emerald-800 px-2 py-2 text-xs font-semibold text-white transition hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-60"
+            >
+              <Icon icon="mdi:content-save-outline" className="h-4 w-4" />
+              {loadedProjectId
+                ? language === "fr"
+                  ? "Enregistrer les changements"
+                  : "Save changes"
+                : language === "fr"
+                  ? "Enregistrer le projet"
+                  : "Save project"}
+            </button>
+            <button
+              type="button"
+              onClick={handleExportProject}
+              disabled={isReadingCustomImage}
+              className="flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 px-2 py-2 text-xs font-semibold text-stone-700 transition hover:bg-white disabled:cursor-wait disabled:opacity-60"
+            >
+              <Icon icon="mdi:download" className="h-4 w-4" />
+              {language === "fr" ? "Exporter JSON" : "Export JSON"}
+            </button>
+          </div>
+          <div className="space-y-2">
+            <h3 className="text-xs font-semibold text-stone-700">
+              {language === "fr" ? "Projets enregistrés localement" : "Saved locally"}
+            </h3>
+            {savedProjects.length > 0 ? (
+              <ul className="max-h-64 space-y-2 overflow-y-auto">
+                {savedProjects.map((project) => (
+                  <li
+                    key={project.id}
+                    className="rounded-lg border border-stone-200 bg-white p-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium text-stone-800">
+                          {project.name}
+                        </p>
+                        <time
+                          dateTime={project.updatedAt}
+                          className="text-[10px] text-stone-500"
+                        >
+                          {new Intl.DateTimeFormat(localeTag(language), {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          }).format(new Date(project.updatedAt))}
+                        </time>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleLoadProject(project)}
+                        aria-label={
+                          language === "fr"
+                            ? `Charger le projet ${project.name}`
+                            : `Load project ${project.name}`
+                        }
+                        className="rounded-md bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-900 hover:bg-emerald-100"
+                      >
+                        {language === "fr" ? "Charger" : "Load"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenamingProjectId(project.id);
+                          setRenameProjectName(project.name);
+                          setProjectNotice(null);
+                        }}
+                        aria-label={
+                          language === "fr"
+                            ? `Renommer le projet ${project.name}`
+                            : `Rename project ${project.name}`
+                        }
+                        className="rounded-md p-1 text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+                      >
+                        <Icon icon="mdi:pencil-outline" className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProject(project)}
+                        aria-label={
+                          language === "fr"
+                            ? `Supprimer le projet ${project.name}`
+                            : `Delete project ${project.name}`
+                        }
+                        className="rounded-md p-1 text-stone-500 hover:bg-red-50 hover:text-red-700"
+                      >
+                        <Icon icon="mdi:delete-outline" className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {renamingProjectId === project.id && (
+                      <div className="mt-2 flex gap-1.5">
+                        <input
+                          value={renameProjectName}
+                          maxLength={60}
+                          onChange={(event) =>
+                            setRenameProjectName(event.target.value)
+                          }
+                          aria-label={
+                            language === "fr"
+                              ? "Nouveau nom du projet"
+                              : "New project name"
+                          }
+                          className="min-w-0 flex-1 rounded-md border border-stone-300 px-2 py-1 text-xs text-stone-800"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRenameProject(project.id)}
+                          className="rounded-md bg-emerald-700 px-2 py-1 text-xs font-semibold text-white"
+                        >
+                          {language === "fr" ? "OK" : "Save"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRenamingProjectId(null)}
+                          aria-label={
+                            language === "fr" ? "Annuler le renommage" : "Cancel rename"
+                          }
+                          className="rounded-md px-2 py-1 text-xs text-stone-600 hover:bg-stone-100"
+                        >
+                          <Icon icon="mdi:close" className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-lg bg-white px-3 py-2 text-xs text-stone-500">
+                {language === "fr"
+                  ? "Aucun projet enregistré pour le moment."
+                  : "No saved projects yet."}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => projectFileRef.current?.click()}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-stone-300 px-2 py-2 text-xs font-semibold text-stone-700 hover:border-emerald-600 hover:bg-white"
+          >
+            <Icon icon="mdi:folder-open-outline" className="h-4 w-4" />
+            {language === "fr" ? "Importer un projet JSON" : "Import project JSON"}
+          </button>
+          <input
+            ref={projectFileRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportProject}
+            className="sr-only"
+          />
+          {projectNotice && (
+            <p
+              role="status"
+              className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
+            >
+              {projectNotice}
+            </p>
+          )}
+        </fieldset>
 
         <fieldset>
           <legend className="mb-3 text-sm font-semibold text-stone-800">
@@ -2865,7 +3657,7 @@ export default function CalendarStudio() {
             className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 px-4 py-4 text-sm font-medium text-stone-700 transition hover:border-emerald-600 hover:bg-emerald-50"
           >
             <Icon icon="mdi:image-plus-outline" className="h-5 w-5" />
-            {imageUrl || selectedVisualId
+            {customImageDataUrl || selectedVisualId
               ? "Importer un visuel personnalisé"
               : "Ajouter un visuel personnalisé"}
           </label>
