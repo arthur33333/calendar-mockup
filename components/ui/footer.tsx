@@ -1,5 +1,3 @@
-import React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { Icon } from "@iconify/react";
 
@@ -7,120 +5,62 @@ const Footer = () => {
   return (
     <footer className="w-full bg-white border-t border-gray-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {/* Brand Section */}
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
           <div className="md:col-span-2">
-            <Link href="/" className="flex items-center gap-2 mb-4">
-              <Image
-                src="/logos/logo.png"
-                alt="Mockup Factory Logo"
-                width={32}
-                height={32}
-                className="w-8 h-8 rounded-sm"
-              />
-              <span className="font-semibold text-gray-900 text-lg">
-                Mockup Factory
+            <Link href="/" className="mb-4 flex items-center gap-2">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-800 text-white">
+                <Icon icon="mdi:calendar-month" className="h-5 w-5" />
+              </span>
+              <span className="text-lg font-semibold text-gray-900">
+                Calendrier Studio
               </span>
             </Link>
-            <p className="text-gray-600 text-sm max-w-md mb-4">
-              Beautiful mockup generator for your designs. Create stunning
-              device mockups in seconds, right in your browser.
+            <p className="mb-4 max-w-md text-sm text-gray-600">
+              Créez des calendriers personnalisés et téléchargez-les en PNG.
+              Tout le traitement de vos images reste dans votre navigateur.
             </p>
             <div className="flex items-center gap-4">
               <Link
-                href="https://github.com/poyrazavsever/mockup-factory"
+                href="/#studio"
                 target="_blank"
-                rel="noopener noreferrer"
-                className="text-gray-500 hover:text-sky-600 transition-colors"
+                className="text-gray-500 transition-colors hover:text-emerald-800"
+                aria-label="Créer un calendrier"
               >
-                <Icon icon="mdi:github" className="w-6 h-6" />
-              </Link>
-              <Link
-                href="https://buymeacoffee.com/poyrazavsever"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-gray-500 hover:text-sky-600 transition-colors"
-              >
-                <Icon icon="mdi:coffee" className="w-6 h-6" />
+                <Icon icon="mdi:calendar-plus" className="h-6 w-6" />
               </Link>
             </div>
           </div>
 
-          {/* Documentation Links */}
           <div>
-            <h3 className="font-semibold text-gray-900 mb-4">Resources</h3>
+            <h3 className="mb-4 font-semibold text-gray-900">Explorer</h3>
             <ul className="space-y-3">
-              <li>
-                <Link
-                  href="https://www.poyrazavsever.com/blog"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-gray-600 hover:text-sky-600 transition-colors text-sm"
-                >
-                  Blog
-                </Link>
-              </li>
               <li>
                 <Link
                   href="/templates"
-                  className="text-gray-600 hover:text-sky-600 transition-colors text-sm"
+                  className="text-sm text-gray-600 transition-colors hover:text-emerald-800"
                 >
-                  Templates
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Templates Links */}
-          <div>
-            <h3 className="font-semibold text-gray-900 mb-4">Templates</h3>
-            <ul className="space-y-3">
-              <li>
-                <Link
-                  href="/templates?type=web"
-                  className="text-gray-600 hover:text-sky-600 transition-colors text-sm"
-                >
-                  Web Mockups
+                  Formats de calendrier
                 </Link>
               </li>
               <li>
                 <Link
-                  href="/templates?type=mobile"
-                  className="text-gray-600 hover:text-sky-600 transition-colors text-sm"
+                  href="/#studio"
+                  className="text-sm text-gray-600 transition-colors hover:text-emerald-800"
                 >
-                  Mobile Mockups
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="https://github.com/poyrazavsever/mockup-factory"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-gray-600 hover:text-sky-600 transition-colors text-sm"
-                >
-                  Contribute Template
+                  Créer mon calendrier
                 </Link>
               </li>
             </ul>
           </div>
         </div>
 
-        {/* Bottom Bar */}
         <div className="border-t border-gray-200 mt-8 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <p className="text-gray-500 text-sm">
-            © 2025 Mockup Factory. All rights reserved.
+            © {new Date().getFullYear()} Calendrier Studio
           </p>
-          <p className="text-gray-500 text-sm flex items-center gap-1">
-            Created with{" "}
-            <Icon icon="mdi:heart" className="w-4 h-4 text-sky-500" /> by{" "}
-            <Link
-              href="https://www.poyrazavsever.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sky-600 hover:text-sky-700 transition-colors"
-            >
-              Poyraz Avsever
-            </Link>
+          <p className="flex items-center gap-1 text-sm text-gray-500">
+            Vos images ne quittent jamais votre appareil
+            <Icon icon="mdi:shield-check" className="h-4 w-4 text-emerald-700" />
           </p>
         </div>
       </div>

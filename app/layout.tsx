@@ -4,9 +4,9 @@ import Navbar from "@/components/ui/navbar";
 import Footer from "@/components/ui/footer";
 
 export const metadata: Metadata = {
-  title: "Mockup Factory - Create Your Product Mockups",
+  title: "Calendrier Studio - Créez votre calendrier personnalisé",
   description:
-    "Easily create stunning product mockups with Mockup Factory. Upload your designs and generate professional mockups in seconds. Perfect for showcasing your products online.",
+    "Créez un calendrier personnalisé à partir de vos photos. Choisissez une mise en page, prévisualisez en direct et exportez votre calendrier en PNG.",
 };
 
 export default function RootLayout({
@@ -15,7 +15,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="fr">
       <body className="min-h-screen flex flex-col">
         <Navbar />
         <main className="flex-1">{children}</main>

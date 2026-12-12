@@ -1,128 +1,58 @@
-"use client";
-
 import { Icon } from "@iconify/react";
-import { WizardContainer } from "@/components/wizard";
+import CalendarStudio from "@/components/calendar/CalendarStudio";
+
+const benefits = [
+  {
+    icon: "mdi:brush-variant",
+    label: "Trois mises en page",
+  },
+  {
+    icon: "mdi:shield-lock-outline",
+    label: "Vos images restent privées",
+  },
+  {
+    icon: "mdi:file-image-outline",
+    label: "Export PNG gratuit",
+  },
+];
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Hero Section */}
-      <section className="py-16 md:py-24">
-        <div className="max-w-4xl mx-auto px-4 text-center">
-          {/* Badge */}
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-100 text-sky-700 text-sm font-medium mb-6">
-            <Icon icon="mdi:shield-check" className="w-4 h-4" />
-            100% Client-Side • Your images never leave your browser
+    <div className="min-h-screen bg-[#f7f7f3]">
+      <section className="px-4 pb-10 pt-14 sm:pt-20">
+        <div className="mx-auto max-w-5xl text-center">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-emerald-900/10 bg-white px-3 py-1.5 text-sm font-medium text-emerald-900 shadow-sm">
+            <Icon icon="mdi:calendar-heart" className="h-4 w-4" />
+            Créateur de calendriers · 100% dans votre navigateur
           </div>
-
-          {/* Title */}
-          <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-4">
-            Create Stunning <span className="text-sky-500">Device Mockups</span>
-            <br />
-            in Seconds
+          <h1 className="text-4xl font-semibold tracking-tight text-stone-900 sm:text-6xl">
+            Votre année,
+            <br className="sm:hidden" /> à votre image.
           </h1>
-
-          {/* Description */}
-          <p className="text-lg text-gray-600 max-w-2xl mx-auto mb-8">
-            Upload your designs and generate professional mockups instantly.
-            Perfect for showcasing your apps, websites, and digital products.
+          <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-stone-600 sm:text-lg">
+            Transformez vos photos en calendriers élégants. Choisissez une
+            présentation, personnalisez les détails et téléchargez votre
+            création en haute résolution.
           </p>
-
-          {/* Features */}
-          <div className="flex flex-wrap items-center justify-center gap-6 text-sm text-gray-500 mb-12">
-            <div className="flex items-center gap-2">
-              <Icon
-                icon="mdi:cloud-off-outline"
-                className="w-5 h-5 text-green-500"
-              />
-              <span>No uploads to server</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Icon
-                icon="mdi:lightning-bolt"
-                className="w-5 h-5 text-yellow-500"
-              />
-              <span>Instant processing</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Icon icon="mdi:download" className="w-5 h-5 text-blue-500" />
-              <span>Free PNG download</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Wizard Section */}
-      <section id="wizard" className="pb-24">
-        <div className="max-w-4xl mx-auto px-4">
-          <WizardContainer />
-        </div>
-      </section>
-
-      {/* How It Works Section */}
-      <section className="py-16 bg-white border-t border-gray-200">
-        <div className="max-w-4xl mx-auto px-4">
-          <h2 className="text-2xl font-bold text-gray-900 text-center mb-12">
-            How It Works
-          </h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            {[
-              {
-                step: 1,
-                icon: "mdi:shape-outline",
-                title: "Choose Type",
-                description: "Select Web or Mobile mockup type",
-              },
-              {
-                step: 2,
-                icon: "mdi:cloud-upload-outline",
-                title: "Upload Image",
-                description: "Drag & drop your screenshot or design",
-              },
-              {
-                step: 3,
-                icon: "mdi:image-multiple-outline",
-                title: "Pick Template",
-                description: "Choose from our template collection",
-              },
-              {
-                step: 4,
-                icon: "mdi:download",
-                title: "Download",
-                description: "Get your mockup as PNG instantly",
-              },
-            ].map((item) => (
-              <div key={item.step} className="text-center">
-                <div className="w-14 h-14 mx-auto rounded-xl bg-sky-100 flex items-center justify-center mb-4">
-                  <Icon icon={item.icon} className="w-7 h-7 text-sky-600" />
-                </div>
-                <div className="text-xs font-medium text-sky-500 mb-1">
-                  Step {item.step}
-                </div>
-                <h3 className="font-semibold text-gray-900 mb-1">
-                  {item.title}
-                </h3>
-                <p className="text-sm text-gray-500">{item.description}</p>
-              </div>
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
+            {benefits.map((benefit) => (
+              <span
+                key={benefit.label}
+                className="inline-flex items-center gap-2 text-sm text-stone-600"
+              >
+                <Icon
+                  icon={benefit.icon}
+                  className="h-5 w-5 text-emerald-800"
+                />
+                {benefit.label}
+              </span>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Privacy Note */}
-      <section className="py-12 bg-gray-900 text-white">
-        <div className="max-w-4xl mx-auto px-4 text-center">
-          <div className="flex items-center justify-center gap-3 mb-4">
-            <Icon icon="mdi:lock" className="w-6 h-6 text-green-400" />
-            <h3 className="text-lg font-semibold">Privacy First</h3>
-          </div>
-          <p className="text-gray-400 max-w-xl mx-auto">
-            All image processing happens directly in your browser using the
-            Canvas API. Your images are never uploaded to any server. We take
-            your privacy seriously.
-          </p>
-        </div>
+      <section id="studio" className="mx-auto max-w-7xl px-4 pb-20">
+        <CalendarStudio />
       </section>
     </div>
   );

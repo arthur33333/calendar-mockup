@@ -1,0 +1,647 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "@iconify/react";
+
+type PresentationMode = "month" | "spread" | "pack";
+type CalendarStyle = "botanical" | "terracotta" | "midnight";
+
+const modes: {
+  id: PresentationMode;
+  title: string;
+  description: string;
+  icon: string;
+}[] = [
+  {
+    id: "month",
+    title: "Page mensuelle",
+    description: "Une page dédiée à un mois",
+    icon: "mdi:calendar-month-outline",
+  },
+  {
+    id: "spread",
+    title: "Double page",
+    description: "Visuel et calendrier côte à côte",
+    icon: "mdi:book-open-page-variant-outline",
+  },
+  {
+    id: "pack",
+    title: "Pack de présentation",
+    description: "Trois pages en composition",
+    icon: "mdi:layers-triple-outline",
+  },
+];
+
+const styles: {
+  id: CalendarStyle;
+  name: string;
+  background: string;
+  paper: string;
+  ink: string;
+  accent: string;
+  muted: string;
+}[] = [
+  {
+    id: "botanical",
+    name: "Botanique",
+    background: "#e5ebe3",
+    paper: "#fffdf8",
+    ink: "#283b32",
+    accent: "#6d8b72",
+    muted: "#a9b5a7",
+  },
+  {
+    id: "terracotta",
+    name: "Terre cuite",
+    background: "#f0e2d7",
+    paper: "#fffaf5",
+    ink: "#49332d",
+    accent: "#bd7056",
+    muted: "#cdb4a6",
+  },
+  {
+    id: "midnight",
+    name: "Minuit",
+    background: "#dfe4ed",
+    paper: "#fbfcff",
+    ink: "#252d43",
+    accent: "#596b9b",
+    muted: "#aeb7ca",
+  },
+];
+
+const monthNames = Array.from({ length: 12 }, (_, month) =>
+  new Intl.DateTimeFormat("fr-FR", { month: "long" }).format(
+    new Date(2027, month, 1)
+  )
+);
+const weekdays = ["L", "M", "M", "J", "V", "S", "D"];
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+interface CalendarCanvasOptions {
+  mode: PresentationMode;
+  style: (typeof styles)[number];
+  image: HTMLImageElement | null;
+  year: number;
+  month: number;
+  title: string;
+}
+
+function roundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number
+) {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  ctx.lineTo(x + r, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawImageCover(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius = 0
+) {
+  const scale = Math.max(width / image.width, height / image.height);
+  const sourceWidth = width / scale;
+  const sourceHeight = height / scale;
+  const sourceX = (image.width - sourceWidth) / 2;
+  const sourceY = (image.height - sourceHeight) / 2;
+
+  ctx.save();
+  roundedRect(ctx, x, y, width, height, radius);
+  ctx.clip();
+  ctx.drawImage(
+    image,
+    sourceX,
+    sourceY,
+    sourceWidth,
+    sourceHeight,
+    x,
+    y,
+    width,
+    height
+  );
+  ctx.restore();
+}
+
+function drawPlaceholder(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  palette: CalendarCanvasOptions["style"]
+) {
+  ctx.save();
+  roundedRect(ctx, x, y, width, height, 12);
+  ctx.clip();
+  ctx.fillStyle = palette.background;
+  ctx.fillRect(x, y, width, height);
+  ctx.globalAlpha = 0.18;
+  ctx.fillStyle = palette.accent;
+  ctx.beginPath();
+  ctx.ellipse(x + width * 0.25, y + height * 0.78, width * 0.34, height * 0.5, -0.5, 0, Math.PI * 2);
+  ctx.ellipse(x + width * 0.8, y + height * 0.1, width * 0.32, height * 0.55, 0.55, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawMonthGrid(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  year: number,
+  month: number,
+  palette: CalendarCanvasOptions["style"],
+  compact = false
+) {
+  const cellWidth = width / 7;
+  const headerSize = compact ? 15 : 19;
+  const dateSize = compact ? 17 : 21;
+  const rowHeight = compact ? 30 : 39;
+  const firstDay = (new Date(year, month, 1).getDay() + 6) % 7;
+  const numberOfDays = new Date(year, month + 1, 0).getDate();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `600 ${headerSize}px Arial, sans-serif`;
+  ctx.fillStyle = palette.accent;
+  weekdays.forEach((day, index) => {
+    ctx.fillText(day, x + cellWidth * (index + 0.5), y);
+  });
+
+  ctx.font = `${dateSize}px Arial, sans-serif`;
+  for (let date = 1; date <= numberOfDays; date += 1) {
+    const position = firstDay + date - 1;
+    const column = position % 7;
+    const row = Math.floor(position / 7);
+    ctx.fillStyle = column > 4 ? palette.accent : palette.ink;
+    ctx.fillText(
+      String(date),
+      x + cellWidth * (column + 0.5),
+      y + 34 + row * rowHeight
+    );
+  }
+}
+
+function drawPage(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  options: CalendarCanvasOptions,
+  month: number,
+  showImage: boolean
+) {
+  const { style, image, year, title } = options;
+  const inset = width * 0.09;
+  const contentWidth = width - inset * 2;
+
+  ctx.save();
+  ctx.shadowColor = "rgba(31, 41, 55, 0.16)";
+  ctx.shadowBlur = 28;
+  ctx.shadowOffsetY = 14;
+  ctx.fillStyle = style.paper;
+  ctx.fillRect(x, y, width, height);
+  ctx.restore();
+  ctx.fillStyle = style.paper;
+  ctx.fillRect(x, y, width, height);
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = style.accent;
+  ctx.font = "600 16px Arial, sans-serif";
+  ctx.fillText(title.toLocaleUpperCase("fr-FR"), x + inset, y + 54);
+
+  ctx.fillStyle = style.ink;
+  ctx.font = `600 ${Math.max(28, width * 0.046)}px Georgia, serif`;
+  ctx.fillText(monthNames[month][0].toLocaleUpperCase("fr-FR") + monthNames[month].slice(1), x + inset, y + 105);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = style.accent;
+  ctx.font = `500 ${Math.max(23, width * 0.035)}px Georgia, serif`;
+  ctx.fillText(String(year), x + width - inset, y + 104);
+
+  const imageY = y + 132;
+  const imageHeight = height * (showImage ? 0.43 : 0.12);
+  if (showImage) {
+    if (image) {
+      drawImageCover(ctx, image, x + inset, imageY, contentWidth, imageHeight, 10);
+    } else {
+      drawPlaceholder(ctx, x + inset, imageY, contentWidth, imageHeight, style);
+    }
+  }
+
+  const gridY = showImage ? imageY + imageHeight + 44 : imageY + 28;
+  drawMonthGrid(
+    ctx,
+    x + inset,
+    gridY,
+    contentWidth,
+    year,
+    month,
+    style,
+    width < 600
+  );
+  ctx.textAlign = "center";
+  ctx.fillStyle = style.muted;
+  ctx.font = "13px Arial, sans-serif";
+  ctx.fillText(
+    `${monthNames[month].toLocaleUpperCase("fr-FR")} · ${year}`,
+    x + width / 2,
+    y + height - 24
+  );
+}
+
+function drawCalendar(
+  canvas: HTMLCanvasElement,
+  options: CalendarCanvasOptions
+) {
+  const dimensions =
+    options.mode === "month"
+      ? { width: 1200, height: 1500 }
+      : { width: 1600, height: 1100 };
+  canvas.width = dimensions.width;
+  canvas.height = dimensions.height;
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  ctx.fillStyle = options.style.background;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (options.mode === "month") {
+    drawPage(ctx, 120, 60, 960, 1380, options, options.month, true);
+    return;
+  }
+
+  if (options.mode === "spread") {
+    const pageWidth = 680;
+    const pageHeight = 920;
+    const left = 120;
+    const top = 90;
+    drawPage(ctx, left, top, pageWidth, pageHeight, options, options.month, true);
+    ctx.fillStyle = "rgba(40, 59, 50, 0.12)";
+    ctx.fillRect(left + pageWidth, top + 14, 8, pageHeight - 28);
+    ctx.fillStyle = options.style.paper;
+    ctx.fillRect(left + pageWidth + 8, top, pageWidth, pageHeight);
+
+    const x = left + pageWidth + 8;
+    const inset = 64;
+    ctx.textAlign = "left";
+    ctx.fillStyle = options.style.accent;
+    ctx.font = "600 17px Arial, sans-serif";
+    ctx.fillText(options.title.toLocaleUpperCase("fr-FR"), x + inset, top + 74);
+    ctx.fillStyle = options.style.ink;
+    ctx.font = "600 44px Georgia, serif";
+    ctx.fillText(monthNames[options.month], x + inset, top + 144);
+    ctx.textAlign = "right";
+    ctx.fillStyle = options.style.accent;
+    ctx.font = "34px Georgia, serif";
+    ctx.fillText(String(options.year), x + pageWidth - inset, top + 142);
+    drawMonthGrid(
+      ctx,
+      x + inset,
+      top + 240,
+      pageWidth - inset * 2,
+      options.year,
+      options.month,
+      options.style
+    );
+    ctx.textAlign = "center";
+    ctx.fillStyle = options.style.muted;
+    ctx.font = "14px Arial, sans-serif";
+    ctx.fillText(
+      "UNE ANNÉE À VOTRE IMAGE",
+      x + pageWidth / 2,
+      top + pageHeight - 34
+    );
+    return;
+  }
+
+  const cardWidth = 490;
+  const cardHeight = 850;
+  const cards = [
+    { month: (options.month + 2) % 12, x: 280, y: 145, angle: -0.12 },
+    { month: (options.month + 1) % 12, x: 560, y: 105, angle: 0.075 },
+    { month: options.month, x: 830, y: 155, angle: 0.16 },
+  ];
+
+  cards.forEach((card) => {
+    ctx.save();
+    ctx.translate(card.x + cardWidth / 2, card.y + cardHeight / 2);
+    ctx.rotate(card.angle);
+    drawPage(
+      ctx,
+      -cardWidth / 2,
+      -cardHeight / 2,
+      cardWidth,
+      cardHeight,
+      options,
+      card.month,
+      true
+    );
+    ctx.restore();
+  });
+}
+
+export default function CalendarStudio() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [mode, setMode] = useState<PresentationMode>("month");
+  const [styleId, setStyleId] = useState<CalendarStyle>("botanical");
+  const [year, setYear] = useState(2027);
+  const [month, setMonth] = useState(0);
+  const [title, setTitle] = useState("Mon calendrier");
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+
+  const style = styles.find((item) => item.id === styleId) ?? styles[0];
+
+  useEffect(() => {
+    if (!imageUrl) return;
+
+    let active = true;
+    const nextImage = new window.Image();
+    nextImage.onload = () => {
+      if (active) setImage(nextImage);
+    };
+    nextImage.onerror = () => {
+      if (active) setError("Impossible de lire cette image.");
+    };
+    nextImage.src = imageUrl;
+
+    return () => {
+      active = false;
+    };
+  }, [imageUrl]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    drawCalendar(canvas, { mode, style, image, year, month, title });
+  }, [mode, style, image, year, month, title]);
+
+  useEffect(
+    () => () => {
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+    },
+    [imageUrl]
+  );
+
+  const handleImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError(null);
+
+    if (!ACCEPTED_TYPES.includes(file.type)) {
+      setError("Choisissez une image PNG, JPG ou WebP.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      setError("L’image doit peser moins de 10 Mo.");
+      event.target.value = "";
+      return;
+    }
+
+    setImage(null);
+    setImageUrl(URL.createObjectURL(file));
+  };
+
+  const handleExport = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      setError("L’aperçu n’est pas encore prêt. Réessayez dans un instant.");
+      return;
+    }
+    setIsExporting(true);
+    try {
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          setError("L’export PNG a échoué. Réessayez.");
+          setIsExporting(false);
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `calendrier-${year}-${mode}.png`;
+        link.click();
+        URL.revokeObjectURL(url);
+        setIsExporting(false);
+      }, "image/png");
+    } catch {
+      setError("L’export PNG a échoué. Réessayez.");
+      setIsExporting(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-8 xl:grid-cols-[360px_minmax(0,1fr)]">
+      <section className="space-y-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+        <div>
+          <h2 className="text-xl font-semibold text-stone-900">
+            Votre calendrier
+          </h2>
+          <p className="mt-1 text-sm text-stone-500">
+            Personnalisez votre création, le résultat se met à jour en direct.
+          </p>
+        </div>
+
+        <fieldset>
+          <legend className="mb-3 text-sm font-semibold text-stone-800">
+            Format de présentation
+          </legend>
+          <div className="space-y-2">
+            {modes.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setMode(item.id)}
+                aria-pressed={mode === item.id}
+                className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
+                  mode === item.id
+                    ? "border-emerald-700 bg-emerald-50 ring-1 ring-emerald-700"
+                    : "border-stone-200 hover:border-emerald-300"
+                }`}
+              >
+                <Icon
+                  icon={item.icon}
+                  className={`h-6 w-6 shrink-0 ${
+                    mode === item.id ? "text-emerald-800" : "text-stone-500"
+                  }`}
+                />
+                <span>
+                  <span className="block text-sm font-medium text-stone-900">
+                    {item.title}
+                  </span>
+                  <span className="block text-xs text-stone-500">
+                    {item.description}
+                  </span>
+                </span>
+                {mode === item.id && (
+                  <Icon
+                    icon="mdi:check-circle"
+                    className="ml-auto h-5 w-5 text-emerald-700"
+                  />
+                )}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="text-sm font-medium text-stone-700">
+            Année
+            <select
+              value={year}
+              onChange={(event) => setYear(Number(event.target.value))}
+              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
+            >
+              {Array.from({ length: 11 }, (_, index) => 2025 + index).map(
+                (value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                )
+              )}
+            </select>
+          </label>
+          <label className="text-sm font-medium text-stone-700">
+            Mois
+            <select
+              value={month}
+              onChange={(event) => setMonth(Number(event.target.value))}
+              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 capitalize text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
+            >
+              {monthNames.map((name, index) => (
+                <option key={name} value={index}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <label className="block text-sm font-medium text-stone-700">
+          Titre de présentation
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value.slice(0, 36))}
+            maxLength={36}
+            className="mt-2 w-full rounded-lg border border-stone-300 px-3 py-2.5 text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
+            placeholder="Mon calendrier"
+          />
+        </label>
+
+        <fieldset>
+          <legend className="mb-3 text-sm font-semibold text-stone-800">
+            Ambiance graphique
+          </legend>
+          <div className="flex gap-3">
+            {styles.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setStyleId(item.id)}
+                aria-label={`Style ${item.name}`}
+                aria-pressed={styleId === item.id}
+                className={`flex flex-1 items-center justify-center gap-2 rounded-lg border px-2 py-2 text-xs font-medium transition ${
+                  styleId === item.id
+                    ? "border-emerald-700 bg-emerald-50 text-emerald-900"
+                    : "border-stone-200 text-stone-600 hover:border-stone-400"
+                }`}
+              >
+                <span
+                  className="h-4 w-4 rounded-full border border-black/10"
+                  style={{ backgroundColor: item.accent }}
+                />
+                {item.name}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div>
+          <label
+            htmlFor="calendar-image"
+            className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 px-4 py-4 text-sm font-medium text-stone-700 transition hover:border-emerald-600 hover:bg-emerald-50"
+          >
+            <Icon icon="mdi:image-plus-outline" className="h-5 w-5" />
+            {imageUrl ? "Remplacer le visuel" : "Ajouter un visuel"}
+          </label>
+          <input
+            id="calendar-image"
+            type="file"
+            accept={ACCEPTED_TYPES.join(",")}
+            onChange={handleImageChange}
+            className="sr-only"
+          />
+          <p className="mt-2 text-xs text-stone-500">
+            PNG, JPG ou WebP · 10 Mo maximum · traitement local
+          </p>
+        </div>
+
+        {error && (
+          <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={handleExport}
+          disabled={isExporting}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-900 disabled:cursor-wait disabled:opacity-70"
+        >
+          <Icon icon="mdi:download" className="h-5 w-5" />
+          {isExporting ? "Préparation du PNG…" : "Télécharger en PNG"}
+        </button>
+      </section>
+
+      <section className="min-w-0">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-semibold text-stone-900">Aperçu en direct</h2>
+            <p className="text-sm text-stone-500">
+              Rendu haute résolution · export sans filigrane
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-medium text-stone-600 shadow-sm ring-1 ring-stone-200">
+            <Icon icon="mdi:lock-outline" className="h-4 w-4 text-emerald-700" />
+            Privé
+          </span>
+        </div>
+        <div className="overflow-hidden rounded-2xl border border-stone-200 bg-stone-100 p-3 shadow-sm sm:p-6">
+          <canvas
+            ref={canvasRef}
+            aria-label={`Aperçu du calendrier ${monthNames[month]} ${year}`}
+            className="mx-auto block h-auto max-h-[75vh] w-auto max-w-full rounded-lg shadow-lg"
+          />
+        </div>
+      </section>
+    </div>
+  );
+}
