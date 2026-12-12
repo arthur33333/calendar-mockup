@@ -20,6 +20,9 @@ type PresentationMode =
 type CalendarStyle = "botanical" | "terracotta" | "midnight";
 type CalendarLanguage = "fr" | "en";
 type WeekStartsOn = 0 | 1;
+type MonthCount = 1 | 3 | 6 | 12;
+type PrintPaper = "A4" | "Letter";
+type PrintOrientation = "portrait" | "landscape";
 
 interface CalendarEvent {
   id: string;
@@ -231,12 +234,15 @@ interface CalendarCanvasOptions {
   image: HTMLImageElement | null;
   year: number;
   month: number;
+  monthCount: MonthCount;
   title: string;
   language: CalendarLanguage;
   weekStartsOn: WeekStartsOn;
   events: CalendarEvent[];
   showHolidays: boolean;
   holidays: CalendarHoliday[];
+  paper: PrintPaper;
+  orientation: PrintOrientation;
 }
 
 function roundedRect(
@@ -322,9 +328,10 @@ function drawMonthGrid(
   width: number,
   month: number,
   options: CalendarCanvasOptions,
-  compact = false
+  compact = false,
+  year = options.year
 ) {
-  const { year, style: palette, language, weekStartsOn, events, holidays } =
+  const { style: palette, language, weekStartsOn, events, holidays } =
     options;
   const cellWidth = width / 7;
   const headerSize = compact
@@ -521,10 +528,161 @@ function drawPage(
   );
 }
 
+function printCanvasDimensions(
+  paper: PrintPaper,
+  orientation: PrintOrientation
+) {
+  const aspectRatio = paper === "A4" ? 210 / 297 : 8.5 / 11;
+  const longEdge = 2200;
+  const shortEdge = Math.round(longEdge * aspectRatio);
+  return orientation === "portrait"
+    ? { width: shortEdge, height: longEdge }
+    : { width: longEdge, height: shortEdge };
+}
+
+function drawMultiMonthCalendar(
+  canvas: HTMLCanvasElement,
+  options: CalendarCanvasOptions,
+  count: MonthCount
+) {
+  const { width, height } = printCanvasDimensions(
+    options.paper,
+    options.orientation
+  );
+  canvas.width = width;
+  canvas.height = height;
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  ctx.fillStyle = options.style.background;
+  ctx.fillRect(0, 0, width, height);
+
+  const pageX = width * 0.055;
+  const pageY = height * 0.04;
+  const pageWidth = width - pageX * 2;
+  const pageHeight = height - pageY * 2;
+  ctx.save();
+  ctx.shadowColor = "rgba(31, 41, 55, 0.16)";
+  ctx.shadowBlur = 30;
+  ctx.shadowOffsetY = 14;
+  ctx.fillStyle = options.style.paper;
+  ctx.fillRect(pageX, pageY, pageWidth, pageHeight);
+  ctx.restore();
+
+  const startMonth = options.month === -1 || options.mode === "year"
+    ? 0
+    : options.month;
+  const months = Array.from({ length: count }, (_, index) => {
+    const date = new Date(options.year, startMonth + index, 1);
+    return { year: date.getFullYear(), month: date.getMonth() };
+  });
+  const monthNames = getMonthNames(options.language);
+  const inset = pageWidth * 0.055;
+  const titleY = pageY + pageHeight * 0.065;
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = options.style.accent;
+  ctx.font = `600 ${Math.max(20, width * 0.015)}px Arial, sans-serif`;
+  ctx.fillText(
+    options.title.toLocaleUpperCase(localeTag(options.language)),
+    pageX + inset,
+    titleY
+  );
+
+  const firstMonth = months[0];
+  const lastMonth = months[months.length - 1];
+  const dateRange = `${monthNames[firstMonth.month]} ${firstMonth.year} — ${monthNames[lastMonth.month]} ${lastMonth.year}`;
+  ctx.fillStyle = options.style.ink;
+  ctx.font = `600 ${Math.max(32, width * 0.026)}px Georgia, serif`;
+  ctx.fillText(
+    dateRange,
+    pageX + inset,
+    titleY + Math.max(48, height * 0.045)
+  );
+
+  const imageY = titleY + height * 0.065;
+  const imageHeight = Math.min(pageHeight * 0.17, height * 0.16);
+  if (options.image) {
+    drawImageCover(
+      ctx,
+      options.image,
+      pageX + inset,
+      imageY,
+      pageWidth - inset * 2,
+      imageHeight,
+      12
+    );
+  } else {
+    drawPlaceholder(
+      ctx,
+      pageX + inset,
+      imageY,
+      pageWidth - inset * 2,
+      imageHeight,
+      options.style
+    );
+  }
+
+  const columns =
+    count === 3 && options.orientation === "portrait"
+      ? 1
+      : count === 6
+        ? 2
+        : 3;
+  const rows = Math.ceil(count / columns);
+  const gridX = pageX + inset;
+  const gridY = imageY + imageHeight + height * 0.035;
+  const gridWidth = pageWidth - inset * 2;
+  const gridHeight = pageY + pageHeight - height * 0.055 - gridY;
+  const columnGap = gridWidth * 0.035;
+  const rowGap = height * 0.018;
+  const cellWidth = (gridWidth - columnGap * (columns - 1)) / columns;
+  const cellHeight = (gridHeight - rowGap * (rows - 1)) / rows;
+  const compact = count >= 6;
+
+  months.forEach((item, index) => {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    const x = gridX + column * (cellWidth + columnGap);
+    const y = gridY + row * (cellHeight + rowGap);
+    const headingSize = Math.max(18, Math.min(30, cellWidth * 0.045));
+    const monthName = monthNames[item.month];
+
+    ctx.fillStyle = options.style.accent;
+    ctx.font = `600 ${headingSize}px Arial, sans-serif`;
+    ctx.textAlign = "left";
+    ctx.fillText(
+      monthName[0].toLocaleUpperCase(localeTag(options.language)) +
+        monthName.slice(1),
+      x,
+      y + headingSize
+    );
+    drawMonthGrid(
+      ctx,
+      x,
+      y + headingSize + 10,
+      cellWidth,
+      item.month,
+      options,
+      compact,
+      item.year
+    );
+  });
+}
+
 function drawCalendar(
   canvas: HTMLCanvasElement,
   options: CalendarCanvasOptions
 ) {
+  const monthCount =
+    options.month === -1 || options.mode === "year" ? 12 : options.monthCount;
+  if (monthCount > 1) {
+    drawMultiMonthCalendar(canvas, options, monthCount);
+    return;
+  }
+
   const dimensions =
     options.mode === "month" || options.mode === "wall"
       ? {
@@ -921,6 +1079,10 @@ export default function CalendarStudio() {
   const [styleId, setStyleId] = useState<CalendarStyle>("botanical");
   const [year, setYear] = useState(2027);
   const [month, setMonth] = useState(0);
+  const [monthCount, setMonthCount] = useState<MonthCount>(1);
+  const [printPaper, setPrintPaper] = useState<PrintPaper>("A4");
+  const [printOrientation, setPrintOrientation] =
+    useState<PrintOrientation>("portrait");
   const [language, setLanguage] = useState<CalendarLanguage>("fr");
   const [weekStartsOn, setWeekStartsOn] = useState<WeekStartsOn>(1);
   const [showHolidays, setShowHolidays] = useState(false);
@@ -944,6 +1106,8 @@ export default function CalendarStudio() {
     (visual) => visual.id === selectedVisualId
   );
   const normalizedVisualQuery = visualQuery.trim().toLocaleLowerCase("fr-FR");
+  const activeMonthCount: MonthCount =
+    month === -1 || mode === "year" ? 12 : monthCount;
   const filteredVisuals = calendarVisuals.filter((visual) => {
     const matchesCategory =
       visualCategory === "all" || visual.category === visualCategory;
@@ -988,12 +1152,15 @@ export default function CalendarStudio() {
       image,
       year,
       month,
+      monthCount,
       title,
       language,
       weekStartsOn,
       events,
       showHolidays,
       holidays,
+      paper: printPaper,
+      orientation: printOrientation,
     });
   }, [
     mode,
@@ -1001,11 +1168,14 @@ export default function CalendarStudio() {
     image,
     year,
     month,
+    monthCount,
     title,
     language,
     weekStartsOn,
     events,
     showHolidays,
+    printPaper,
+    printOrientation,
   ]);
 
   useEffect(
@@ -1081,7 +1251,7 @@ export default function CalendarStudio() {
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = `calendrier-${year}-${mode}.png`;
+        link.download = `calendrier-${year}-${mode}-${month === -1 || mode === "year" ? 12 : monthCount}-mois.png`;
         link.click();
         URL.revokeObjectURL(url);
         setIsExporting(false);
@@ -1132,8 +1302,7 @@ export default function CalendarStudio() {
       };
 
       const printStyle = printWindow.document.createElement("style");
-      printStyle.textContent =
-        "@page{size:auto;margin:10mm}html,body{margin:0;width:100%;height:100%;background:#fff}body{display:grid;place-items:center}img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 20mm);object-fit:contain}";
+      printStyle.textContent = `@page{size:${printPaper} ${printOrientation};margin:10mm}html,body{margin:0;width:100%;height:100%;background:#fff}body{display:grid;place-items:center}img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 20mm);object-fit:contain}`;
       printWindow.document.head.appendChild(printStyle);
       printWindow.document.body.appendChild(printableImage);
       printWindow.document.title = title;
@@ -1259,6 +1428,66 @@ export default function CalendarStudio() {
             </button>
           ))}
         </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <label className="text-sm font-medium text-stone-700">
+            Période générée
+            <select
+              value={activeMonthCount}
+              disabled={month === -1 || mode === "year"}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                if (value === 1 || value === 3 || value === 6 || value === 12) {
+                  setMonthCount(value);
+                }
+              }}
+              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100 disabled:bg-stone-100 disabled:text-stone-500"
+            >
+              <option value={1}>1 mois</option>
+              <option value={3}>3 mois · trimestre</option>
+              <option value={6}>6 mois · semestre</option>
+              <option value={12}>12 mois · année</option>
+            </select>
+          </label>
+          <label className="text-sm font-medium text-stone-700">
+            Papier d’impression
+            <select
+              value={printPaper}
+              onChange={(event) => {
+                if (event.target.value === "A4" || event.target.value === "Letter") {
+                  setPrintPaper(event.target.value);
+                }
+              }}
+              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
+            >
+              <option value="A4">A4</option>
+              <option value="Letter">Letter</option>
+            </select>
+          </label>
+          <label className="text-sm font-medium text-stone-700">
+            Orientation
+            <select
+              value={printOrientation}
+              onChange={(event) => {
+                if (
+                  event.target.value === "portrait" ||
+                  event.target.value === "landscape"
+                ) {
+                  setPrintOrientation(event.target.value);
+                }
+              }}
+              className="mt-2 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-100"
+            >
+              <option value="portrait">Portrait</option>
+              <option value="landscape">Paysage</option>
+            </select>
+          </label>
+        </div>
+        <p className="-mt-4 text-xs text-stone-500">
+          {activeMonthCount > 1
+            ? `${activeMonthCount} mois consécutifs à partir du mois sélectionné.`
+            : "Le format d’impression est appliqué à la sortie imprimable."}
+        </p>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="text-sm font-medium text-stone-700">
