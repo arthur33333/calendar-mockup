@@ -89,23 +89,24 @@ pnpm build
 pnpm start
 ```
 
-### Optional AI Image Generation
+### Optional image generation with Cloudflare Workers AI
 
-The studio can generate calendar artwork or a photographic wall, desk, or
-staircase scene. Set `OPENAI_API_KEY` in `.env.local` for local development.
-For Cloudflare deployments, add it as a Worker secret with
-`npx wrangler secret put OPENAI_API_KEY`; do not commit the key to the repository.
+The studio uses the `@cf/black-forest-labs/flux-1-schnell` model through the
+Workers AI `AI` binding configured in `wrangler.jsonc`. It does not require an
+external paid image API, API key, or card configured in this application.
+Workers AI usage is subject to the Cloudflare account's free quota; the app
+falls back to local photographs when the binding is unavailable, the quota is
+exhausted, the request is rate-limited, or inference fails. The `remote: true`
+binding option lets Wrangler local development call Cloudflare remotely, so
+those requests still use the account's Workers AI quota.
 
-When no key is configured, or the image service is unavailable, the studio
-automatically applies a real local photograph from `public/photos/`. These
-same-origin files are composited by Canvas, so PNG export and printing do not
-depend on cross-origin image access. Photo sources and licenses are listed in
-[public/photos/ATTRIBUTION.md](public/photos/ATTRIBUTION.md). Uploaded images are never
-sent to the image provider. When AI generation is explicitly started, the
-entered prompt, generation type, selected rendering style, and presentation
-format are sent to OpenAI to create the image.
-Generated images are returned as data URLs and composed locally, so Canvas PNG
-export and printing do not depend on cross-origin image access.
+When image generation is explicitly started and the binding is available, the
+prompt, generation type, rendering style, and presentation format are sent to
+Workers AI. Uploaded images are never sent. Generated images are returned as
+data URLs; fallback photos are same-origin files from `public/photos/`. Both
+are composed locally, so Canvas PNG export and printing do not depend on
+cross-origin image access. Photo sources and licenses are listed in
+[public/photos/ATTRIBUTION.md](public/photos/ATTRIBUTION.md).
 
 ---
 

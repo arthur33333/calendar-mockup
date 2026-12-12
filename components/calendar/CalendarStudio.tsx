@@ -2699,8 +2699,8 @@ export default function CalendarStudio() {
           typeof result.message === "string"
             ? result.message
             : language === "fr"
-              ? "Aucune clé IA : un visuel intégré local a été appliqué."
-              : "No AI key configured: a built-in local visual was applied."
+              ? "Workers AI indisponible : une photographie locale a été appliquée."
+              : "Workers AI is unavailable: a local photograph was applied."
         );
         return;
       }
@@ -4479,8 +4479,8 @@ export default function CalendarStudio() {
           </legend>
           <p className="text-xs leading-relaxed text-stone-600">
             {language === "fr"
-              ? "Créez un visuel photo ou une scène adaptée au calendrier. Sans clé IA, une photographie locale est appliquée automatiquement."
-              : "Create photo artwork or a scene for your calendar. Without an AI key, a local photograph is applied automatically."}
+              ? "Générez un visuel avec le quota gratuit de Cloudflare Workers AI. Si le binding manque, que le quota est épuisé ou qu’un appel échoue, une vraie photographie locale est appliquée."
+              : "Generate artwork with the free Cloudflare Workers AI quota. If the binding is missing, the quota is exhausted, or a call fails, a real local photograph is applied."}
           </p>
           <label className="block text-xs font-medium text-stone-600">
             {language === "fr" ? "Type de génération" : "Generation type"}

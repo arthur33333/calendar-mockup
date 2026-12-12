@@ -5,8 +5,16 @@ export const dynamic = "force-dynamic";
 
 declare global {
   interface CloudflareEnv {
-    OPENAI_API_KEY?: string;
+    AI?: WorkersAIBinding;
   }
+}
+
+interface WorkersAIBinding {
+  run(
+    model: "@cf/black-forest-labs/flux-1-schnell",
+    input: { prompt: string; steps?: number },
+    options?: { signal?: AbortSignal }
+  ): Promise<unknown>;
 }
 
 type GenerationKind = "artwork" | "scene";
@@ -154,20 +162,26 @@ function fallbackResponse(
   style: AiRenderStyle,
   kind: GenerationKind,
   language: "fr" | "en",
-  reason?: "missing-key" | "service-error"
+  reason: "missing-binding" | "rate-limit" | "service-error"
 ) {
   const message =
     reason === "service-error"
       ? localized(
           language,
-          "Génération IA indisponible : une photographie locale est utilisée.",
-          "AI generation is unavailable: a local photograph is being used."
+          "Workers AI est indisponible : une photographie locale est utilisée.",
+          "Workers AI is unavailable: a local photograph is being used."
         )
-      : localized(
-          language,
-          "Aucune clé IA configurée : une photographie locale est utilisée.",
-          "No AI key configured: a local photograph is being used."
-        );
+      : reason === "rate-limit"
+        ? localized(
+            language,
+            "Limite de génération atteinte : une photographie locale est utilisée.",
+            "The generation limit was reached: a local photograph is being used."
+          )
+        : localized(
+            language,
+            "Workers AI n’est pas lié dans cet environnement : une photographie locale est utilisée.",
+            "Workers AI is not bound in this environment: a local photograph is being used."
+          );
   if (kind === "scene") {
     const photo = calendarPhotoById.get(fallbackSceneVisualIds[format]);
     if (!photo) throw new Error("Missing local fallback scene photograph.");
@@ -190,17 +204,11 @@ function fallbackResponse(
   );
 }
 
-async function getApiKey(): Promise<string | undefined> {
-  const localKey = process.env.OPENAI_API_KEY?.trim();
-  if (localKey) return localKey;
-
+async function getWorkersAI(): Promise<WorkersAIBinding | undefined> {
   try {
     const { env } = await getCloudflareContext({ async: true });
-    return env.OPENAI_API_KEY?.trim();
-  } catch (error) {
-    if (process.env.NODE_ENV === "production") {
-      console.error("Could not read the OpenAI binding from Cloudflare context:", error);
-    }
+    return env.AI;
+  } catch {
     return undefined;
   }
 }
@@ -302,82 +310,40 @@ export async function POST(request: Request) {
     style: body.style,
     language: body.language,
   };
-  const apiKey = await getApiKey();
-  if (!apiKey) {
+  const ai = await getWorkersAI();
+  if (!ai) {
     return fallbackResponse(
       input.format,
       input.style,
       input.kind,
       input.language,
-      "missing-key"
+      "missing-binding"
     );
   }
   if (!checkRateLimit(request)) {
-    return Response.json(
-      {
-        error: localized(
-          input.language,
-          "Limite temporaire atteinte. Réessayez dans quelques minutes.",
-          "Temporary generation limit reached. Try again in a few minutes."
-        ),
-      },
-      { status: 429, headers: { "Cache-Control": "no-store" } }
+    return fallbackResponse(
+      input.format,
+      input.style,
+      input.kind,
+      input.language,
+      "rate-limit"
     );
   }
 
   try {
-    const imageResponse = await fetch("https://api.openai.com/v1/images/generations", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "gpt-image-1",
-        prompt: buildPrompt(input),
-        size: "1536x1024",
-        quality: "medium",
-        output_format: "jpeg",
-      }),
-      signal: AbortSignal.timeout(60_000),
-    });
-
-    if (!imageResponse.ok) {
-      console.error(
-        "OpenAI image generation returned status:",
-        imageResponse.status
-      );
-      return fallbackResponse(
-        input.format,
-        input.style,
-        input.kind,
-        input.language,
-        "service-error"
-      );
-    }
-
-    const responseBody: unknown = await imageResponse.json();
+    const responseBody = await ai.run(
+      "@cf/black-forest-labs/flux-1-schnell",
+      { prompt: buildPrompt(input), steps: 4 },
+      { signal: AbortSignal.timeout(60_000) }
+    );
     if (
       !isRecord(responseBody) ||
-      !Array.isArray(responseBody.data) ||
-      !isRecord(responseBody.data[0])
+      typeof responseBody.image !== "string" ||
+      responseBody.image.length === 0 ||
+      responseBody.image.length > MAX_IMAGE_BASE64_LENGTH ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(responseBody.image)
     ) {
-      return fallbackResponse(
-        input.format,
-        input.style,
-        input.kind,
-        input.language,
-        "service-error"
-      );
-    }
-    const encodedImage = responseBody.data[0].b64_json;
-    if (
-      typeof encodedImage !== "string" ||
-      encodedImage.length === 0 ||
-      encodedImage.length > MAX_IMAGE_BASE64_LENGTH ||
-      !/^[A-Za-z0-9+/]+={0,2}$/.test(encodedImage)
-    ) {
-      console.error("OpenAI image generation returned invalid image data.");
+      console.error("Workers AI returned invalid image data.");
       return fallbackResponse(
         input.format,
         input.style,
@@ -390,12 +356,12 @@ export async function POST(request: Request) {
     return Response.json(
       {
         source: "ai",
-        imageDataUrl: `data:image/jpeg;base64,${encodedImage}`,
+        imageDataUrl: `data:image/jpeg;base64,${responseBody.image}`,
       },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {
-    console.error("OpenAI image generation request failed:", error);
+    console.error("Workers AI image generation failed:", error);
     return fallbackResponse(
       input.format,
       input.style,
