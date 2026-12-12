@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Icon } from "@iconify/react";
 import Image from "next/image";
 import { Template } from "@/lib/types";
@@ -29,14 +29,7 @@ export default function StepPreview({
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Mockup oluştur
-  useEffect(() => {
-    if (!resultImageUrl && template && userImageUrl) {
-      generateMockup();
-    }
-  }, [template, userImageUrl, resultImageUrl]);
-
-  const generateMockup = async () => {
+  const generateMockup = useCallback(async () => {
     setIsProcessing(true);
     setError(null);
 
@@ -54,7 +47,13 @@ export default function StepPreview({
     } finally {
       setIsProcessing(false);
     }
-  };
+  }, [template, userImageUrl, onResultReady, onError]);
+
+  useEffect(() => {
+    if (!resultImageUrl && template && userImageUrl) {
+      void generateMockup();
+    }
+  }, [generateMockup, resultImageUrl, template, userImageUrl]);
 
   const handleDownload = () => {
     if (resultImageUrl) {

@@ -39,7 +39,6 @@ const toastConfig: Record<
 };
 
 export function Toast({ message, type, duration = 4000, onClose }: ToastProps) {
-  const [isVisible, setIsVisible] = useState(true);
   const [isLeaving, setIsLeaving] = useState(false);
   const config = toastConfig[type];
 
@@ -56,8 +55,6 @@ export function Toast({ message, type, duration = 4000, onClose }: ToastProps) {
     setIsLeaving(true);
     setTimeout(onClose, 300);
   };
-
-  if (!isVisible) return null;
 
   return (
     <div

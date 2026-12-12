@@ -34,27 +34,20 @@ export default function WizardContainer() {
     resultImageUrl,
   } = state;
 
-  // Adım geçiş kontrolü
-  const canProceed = (): boolean => {
-    switch (currentStep) {
-      case 1:
-        return selectedType !== null;
-      case 2:
-        return uploadedImageUrl !== null;
-      case 3:
-        return selectedTemplate !== null;
-      case 4:
-        return true;
-      default:
-        return false;
-    }
-  };
+  const canProceed =
+    currentStep === 1
+      ? selectedType !== null
+      : currentStep === 2
+        ? uploadedImageUrl !== null
+        : currentStep === 3
+          ? selectedTemplate !== null
+          : true;
 
   // Keyboard navigation
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
       // Enter ile ileri git (eğer mümkünse)
-      if (e.key === "Enter" && canProceed() && currentStep < 4) {
+      if (e.key === "Enter" && canProceed && currentStep < 4) {
         e.preventDefault();
         nextStep();
       }
@@ -66,7 +59,7 @@ export default function WizardContainer() {
       }
 
       // Arrow keys ile navigasyon (1-3 adımlarda)
-      if (e.key === "ArrowRight" && canProceed() && currentStep < 4) {
+      if (e.key === "ArrowRight" && canProceed && currentStep < 4) {
         e.preventDefault();
         nextStep();
       }
@@ -176,11 +169,11 @@ export default function WizardContainer() {
 
           <button
             onClick={nextStep}
-            disabled={!canProceed()}
+            disabled={!canProceed}
             className={`
               flex items-center gap-2 px-6 py-2 rounded-lg font-medium transition-colors
               ${
-                canProceed()
+                canProceed
                   ? "bg-sky-500 text-white hover:bg-sky-600"
                   : "bg-gray-200 text-gray-400 cursor-not-allowed"
               }

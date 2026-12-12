@@ -49,41 +49,34 @@ export default function StepUploadImage({
     ? RECOMMENDED_RESOLUTIONS[selectedType]
     : null;
 
-  const validateFile = (file: File): boolean => {
-    setError(null);
-
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      const errorMsg = "Please upload a PNG, JPG, or WEBP image";
-      setError(errorMsg);
-      onError?.(errorMsg);
-      return false;
-    }
-
-    if (file.size > MAX_FILE_SIZE) {
-      const errorMsg = "File size must be less than 10MB";
-      setError(errorMsg);
-      onError?.(errorMsg);
-      return false;
-    }
-
-    return true;
-  };
-
   const handleFile = useCallback(
     (file: File) => {
-      if (validateFile(file)) {
-        // Görsel boyutlarını al
-        const img = new window.Image();
-        img.onload = () => {
-          setImageDimensions({ width: img.width, height: img.height });
-          URL.revokeObjectURL(img.src);
-        };
-        img.src = URL.createObjectURL(file);
+      setError(null);
 
-        onUploadImage(file);
+      if (!ACCEPTED_TYPES.includes(file.type)) {
+        const errorMsg = "Please upload a PNG, JPG, or WEBP image";
+        setError(errorMsg);
+        onError?.(errorMsg);
+        return;
       }
+
+      if (file.size > MAX_FILE_SIZE) {
+        const errorMsg = "File size must be less than 10MB";
+        setError(errorMsg);
+        onError?.(errorMsg);
+        return;
+      }
+
+      const img = new window.Image();
+      img.onload = () => {
+        setImageDimensions({ width: img.width, height: img.height });
+        URL.revokeObjectURL(img.src);
+      };
+      img.src = URL.createObjectURL(file);
+
+      onUploadImage(file);
     },
-    [onUploadImage]
+    [onError, onUploadImage]
   );
 
   const handleDrop = useCallback(

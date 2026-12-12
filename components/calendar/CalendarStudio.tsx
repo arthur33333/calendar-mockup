@@ -41,13 +41,13 @@ const modes: {
     id: "wall",
     title: "Calendrier mural",
     description: "Visuel, grille mensuelle et reliure",
-    icon: "mdi:calendar-cursor",
+    icon: "mdi:calendar-month-outline",
   },
   {
     id: "desk",
     title: "Calendrier de bureau",
     description: "Format chevalet posé sur son support",
-    icon: "mdi:desk",
+    icon: "mdi:desk-lamp",
   },
   {
     id: "year",
@@ -309,9 +309,14 @@ function drawCalendar(
   options: CalendarCanvasOptions
 ) {
   const dimensions =
-    options.mode === "month"
-      ? { width: 1200, height: 1500 }
-      : { width: 1600, height: 1100 };
+    options.mode === "month" || options.mode === "wall"
+      ? {
+          width: 1200,
+          height: options.mode === "wall" ? 1650 : 1500,
+        }
+      : options.mode === "year" || options.mode === "desk"
+        ? { width: 1600, height: 1200 }
+        : { width: 1600, height: 1100 };
   canvas.width = dimensions.width;
   canvas.height = dimensions.height;
 
@@ -367,6 +372,263 @@ function drawCalendar(
       x + pageWidth / 2,
       top + pageHeight - 34
     );
+    return;
+  }
+
+  if (options.mode === "wall") {
+    const pageX = 140;
+    const pageY = 165;
+    const pageWidth = 920;
+    const pageHeight = 1420;
+
+    ctx.strokeStyle = options.style.ink;
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(500, 48);
+    ctx.quadraticCurveTo(600, 5, 700, 48);
+    ctx.stroke();
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(340, 122);
+    ctx.lineTo(860, 122);
+    ctx.stroke();
+
+    drawPage(
+      ctx,
+      pageX,
+      pageY,
+      pageWidth,
+      pageHeight,
+      options,
+      options.month,
+      true
+    );
+    for (let index = 0; index < 13; index += 1) {
+      const x = pageX + 16 + index * ((pageWidth - 32) / 12);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(x, pageY + 2, 8, 24, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  if (options.mode === "desk") {
+    const pageX = 455;
+    const pageY = 80;
+    const pageWidth = 690;
+    const pageHeight = 850;
+
+    ctx.fillStyle = "#d1b99e";
+    ctx.fillRect(0, 940, canvas.width, 260);
+
+    ctx.fillStyle = "rgba(60, 45, 32, 0.1)";
+    ctx.beginPath();
+    ctx.ellipse(800, 967, 390, 40, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#b8a58d";
+    ctx.beginPath();
+    ctx.moveTo(440, 910);
+    ctx.lineTo(800, 860);
+    ctx.lineTo(1160, 910);
+    ctx.lineTo(1160, 960);
+    ctx.lineTo(800, 1000);
+    ctx.lineTo(440, 960);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = options.style.muted;
+    ctx.beginPath();
+    ctx.moveTo(510, 900);
+    ctx.lineTo(800, 635);
+    ctx.lineTo(1090, 900);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = options.style.accent;
+    ctx.beginPath();
+    ctx.moveTo(625, 870);
+    ctx.lineTo(800, 710);
+    ctx.lineTo(975, 870);
+    ctx.closePath();
+    ctx.fill();
+
+    drawPage(
+      ctx,
+      pageX,
+      pageY,
+      pageWidth,
+      pageHeight,
+      options,
+      options.month,
+      true
+    );
+    return;
+  }
+
+  if (options.mode === "year") {
+    const pageX = 80;
+    const pageY = 55;
+    const pageWidth = 1440;
+    const pageHeight = 1090;
+    const inset = 72;
+
+    ctx.save();
+    ctx.shadowColor = "rgba(31, 41, 55, 0.16)";
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetY = 14;
+    ctx.fillStyle = options.style.paper;
+    ctx.fillRect(pageX, pageY, pageWidth, pageHeight);
+    ctx.restore();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = options.style.accent;
+    ctx.font = "600 18px Arial, sans-serif";
+    ctx.fillText(options.title.toLocaleUpperCase("fr-FR"), 800, 112);
+    ctx.fillStyle = options.style.ink;
+    ctx.font = "600 48px Georgia, serif";
+    ctx.fillText(String(options.year), 800, 174);
+
+    if (options.image) {
+      drawImageCover(
+        ctx,
+        options.image,
+        pageX + inset,
+        pageY + 82,
+        110,
+        92,
+        8
+      );
+    }
+
+    const columnGap = 54;
+    const rowGap = 25;
+    const cellWidth = (pageWidth - inset * 2 - columnGap * 2) / 3;
+    const cellHeight = 185;
+    for (let monthIndex = 0; monthIndex < 12; monthIndex += 1) {
+      const column = monthIndex % 3;
+      const row = Math.floor(monthIndex / 3);
+      const x = pageX + inset + column * (cellWidth + columnGap);
+      const y = pageY + 205 + row * (cellHeight + rowGap);
+      ctx.textAlign = "left";
+      ctx.fillStyle = options.style.accent;
+      ctx.font = "600 18px Arial, sans-serif";
+      ctx.fillText(
+        monthNames[monthIndex][0].toLocaleUpperCase("fr-FR") +
+          monthNames[monthIndex].slice(1),
+        x,
+        y
+      );
+      drawMonthGrid(
+        ctx,
+        x,
+        y + 28,
+        cellWidth,
+        options.year,
+        monthIndex,
+        options.style,
+        true
+      );
+    }
+    return;
+  }
+
+  if (options.mode === "week") {
+    const pageX = 100;
+    const pageY = 70;
+    const pageWidth = 1400;
+    const pageHeight = 960;
+    const inset = 70;
+
+    ctx.save();
+    ctx.shadowColor = "rgba(31, 41, 55, 0.16)";
+    ctx.shadowBlur = 28;
+    ctx.shadowOffsetY = 14;
+    ctx.fillStyle = options.style.paper;
+    ctx.fillRect(pageX, pageY, pageWidth, pageHeight);
+    ctx.restore();
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = options.style.accent;
+    ctx.font = "600 17px Arial, sans-serif";
+    ctx.fillText(options.title.toLocaleUpperCase("fr-FR"), pageX + inset, pageY + 58);
+    ctx.fillStyle = options.style.ink;
+    ctx.font = "600 42px Georgia, serif";
+    ctx.fillText("Ma semaine", pageX + inset, pageY + 112);
+
+    const startDate = new Date(options.year, options.month, 1);
+    startDate.setDate(startDate.getDate() - ((startDate.getDay() + 6) % 7));
+    const endDate = new Date(startDate);
+    endDate.setDate(endDate.getDate() + 6);
+    const formatDate = (date: Date) =>
+      new Intl.DateTimeFormat("fr-FR", {
+        day: "numeric",
+        month: "long",
+      }).format(date);
+    ctx.textAlign = "right";
+    ctx.fillStyle = options.style.accent;
+    ctx.font = "17px Arial, sans-serif";
+    ctx.fillText(
+      `${formatDate(startDate)} — ${formatDate(endDate)} ${options.year}`,
+      pageX + pageWidth - inset,
+      pageY + 105
+    );
+
+    const imageX = pageX + inset;
+    const imageY = pageY + 145;
+    const imageWidth = pageWidth - inset * 2;
+    const imageHeight = 190;
+    if (options.image) {
+      drawImageCover(
+        ctx,
+        options.image,
+        imageX,
+        imageY,
+        imageWidth,
+        imageHeight,
+        10
+      );
+    } else {
+      drawPlaceholder(
+        ctx,
+        imageX,
+        imageY,
+        imageWidth,
+        imageHeight,
+        options.style
+      );
+    }
+
+    const daysTop = imageY + imageHeight + 32;
+    const dayWidth = imageWidth / 7;
+    ctx.textAlign = "center";
+    for (let day = 0; day < 7; day += 1) {
+      const date = new Date(startDate);
+      date.setDate(startDate.getDate() + day);
+      const x = imageX + day * dayWidth;
+      ctx.fillStyle = options.style.accent;
+      ctx.font = "600 15px Arial, sans-serif";
+      ctx.fillText(
+        new Intl.DateTimeFormat("fr-FR", { weekday: "short" })
+          .format(date)
+          .replace(".", "")
+          .toLocaleUpperCase("fr-FR"),
+        x + dayWidth / 2,
+        daysTop
+      );
+      ctx.fillStyle = options.style.ink;
+      ctx.font = "22px Georgia, serif";
+      ctx.fillText(String(date.getDate()), x + dayWidth / 2, daysTop + 34);
+      ctx.strokeStyle = options.style.muted;
+      ctx.lineWidth = 1;
+      for (let line = 0; line < 5; line += 1) {
+        const lineY = daysTop + 72 + line * 42;
+        ctx.beginPath();
+        ctx.moveTo(x + 10, lineY);
+        ctx.lineTo(x + dayWidth - 10, lineY);
+        ctx.stroke();
+      }
+    }
     return;
   }
 
