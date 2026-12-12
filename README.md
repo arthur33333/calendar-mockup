@@ -5,7 +5,7 @@
 <h1 align="center">Mockup Factory</h1>
 
 <p align="center">
-  <strong>Create stunning device mockups in seconds — 100% client-side, your images never leave your browser.</strong>
+  <strong>Create calendar mockups locally; optionally generate photo artwork with a server-side AI integration.</strong>
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@
 
 ## ✨ Features
 
-- 🔒 **Privacy First** — All image processing happens in your browser. No uploads, no servers, no tracking.
+- 🔒 **Privacy First** — Uploaded images, calendar composition, and exports stay in your browser. Optional AI generation sends the prompt, generation type, and format to the configured image provider.
 - 🖥️ **Web & Mobile Mockups** — Support for browser frames, iPhone, and Android device mockups.
 - 🎨 **4-Step Wizard** — Simple flow: Select type → Upload image → Choose template → Download.
 - ⚡ **Instant Preview** — See your mockup in real-time before downloading.
@@ -89,6 +89,21 @@ pnpm build
 pnpm start
 ```
 
+### Optional AI Image Generation
+
+The studio can generate calendar artwork or a photographic wall, desk, or
+staircase scene. Set `OPENAI_API_KEY` in `.env.local` for local development.
+For Cloudflare deployments, add it as a Worker secret with
+`npx wrangler secret put OPENAI_API_KEY`; do not commit the key to the repository.
+
+When no key is configured, or the image service is unavailable, the studio
+automatically applies a built-in local illustration. Uploaded images are never
+sent to the image provider. When AI generation is explicitly started, the
+entered prompt, generation type, and selected presentation format are sent to
+OpenAI to create the image.
+Generated images are returned as data URLs and composed locally, so Canvas PNG
+export and printing do not depend on cross-origin image access.
+
 ---
 
 ## 🔧 How It Works
@@ -115,8 +130,9 @@ Mockup Factory uses the **Canvas API** to composite images entirely in the brows
 └─────────────────────────────────────────────────────────────┘
                               │
                               ▼
-                    ❌ NOTHING goes to a server
-                    ✅ Everything stays in your browser
+                    ✅ Uploaded images never leave your browser
+                    ✅ Calendar composition and export stay local
+                    ⚠️ Optional AI generation sends its prompt and format
 ```
 
 ### Technical Stack
@@ -326,7 +342,7 @@ We welcome contributions! Here's how you can help:
 - Follow the existing code style
 - Use TypeScript for type safety
 - Test your changes on both desktop and mobile
-- Ensure all images stay client-side (no server uploads!)
+- Keep user-uploaded images client-side; optional AI generation may send its prompt and format to the configured provider.
 
 ---
 

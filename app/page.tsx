@@ -4,15 +4,15 @@ import CalendarStudio from "@/components/calendar/CalendarStudio";
 const benefits = [
   {
     icon: "mdi:brush-variant",
-    label: "Sept mises en page",
+    label: "Huit mises en page",
   },
   {
     icon: "mdi:shield-lock-outline",
-    label: "Vos images restent privées",
+    label: "Images importées privées",
   },
   {
     icon: "mdi:file-image-outline",
-    label: "Export PNG gratuit",
+    label: "Export PNG et impression",
   },
 ];
 
@@ -23,7 +23,7 @@ export default function Home() {
         <div className="mx-auto max-w-5xl text-center">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-emerald-900/10 bg-white px-3 py-1.5 text-sm font-medium text-emerald-900 shadow-sm">
             <Icon icon="mdi:calendar-heart" className="h-4 w-4" />
-            Créateur de calendriers · 100% dans votre navigateur
+            Créateur de calendriers · édition locale et génération IA facultative
           </div>
           <h1 className="text-4xl font-semibold tracking-tight text-stone-900 sm:text-6xl">
             Votre année,
@@ -32,7 +32,8 @@ export default function Home() {
           <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-stone-600 sm:text-lg">
             Transformez vos photos en calendriers élégants. Choisissez une
             présentation, personnalisez les détails et téléchargez votre
-            création en haute résolution.
+            création en haute résolution. La génération photo par IA est
+            facultative; vos images importées ne quittent jamais votre appareil.
           </p>
           <div className="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-3">
             {benefits.map((benefit) => (

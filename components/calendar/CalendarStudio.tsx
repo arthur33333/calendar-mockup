@@ -15,6 +15,7 @@ type PresentationMode =
   | "pack"
   | "wall"
   | "desk"
+  | "stair"
   | "year"
   | "week";
 type CalendarStyle = "botanical" | "terracotta" | "midnight";
@@ -66,6 +67,7 @@ interface CalendarProjectState {
   events: CalendarEvent[];
   selectedVisualId: string | null;
   customImageDataUrl: string | null;
+  sceneImageDataUrl: string | null;
 }
 
 interface CalendarStudioPreset {
@@ -183,6 +185,12 @@ const modes: {
     icon: "mdi:desk-lamp",
   },
   {
+    id: "stair",
+    title: "Scène d’escalier",
+    description: "Calendrier présenté dans une cage d’escalier",
+    icon: "mdi:stairs",
+  },
+  {
     id: "year",
     title: "Vue annuelle (12 mois)",
     description: "Les douze mois sur une seule page",
@@ -258,6 +266,7 @@ function createCalendarPreset(
     title: titleFr,
     selectedVisualId: null,
     customImageDataUrl: null,
+    sceneImageDataUrl: null,
     ...overrides,
   };
   return {
@@ -721,6 +730,17 @@ function parseCalendarProjectState(
   ) {
     return invalid("L’image personnalisée du projet est invalide.", "The project's custom image is invalid.");
   }
+  const sceneImageDataUrl = state.sceneImageDataUrl ?? null;
+  if (
+    sceneImageDataUrl !== null &&
+    (typeof sceneImageDataUrl !== "string" ||
+      sceneImageDataUrl.length > MAX_FILE_SIZE * 1.4 + 1024 ||
+      !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+        sceneImageDataUrl
+      ))
+  ) {
+    return invalid("L’image de scène du projet est invalide.", "The project's scene image is invalid.");
+  }
   if (state.selectedVisualId !== null && state.customImageDataUrl !== null) {
     return invalid(
       "Le projet ne peut contenir qu’un seul visuel actif.",
@@ -752,6 +772,7 @@ function parseCalendarProjectState(
     events,
     selectedVisualId: state.selectedVisualId,
     customImageDataUrl: state.customImageDataUrl,
+    sceneImageDataUrl,
   };
 }
 
@@ -1001,6 +1022,7 @@ interface CalendarCanvasOptions {
   mode: PresentationMode;
   style: (typeof styles)[number];
   image: HTMLImageElement | null;
+  sceneImage: HTMLImageElement | null;
   year: number;
   month: number;
   monthCount: MonthCount;
@@ -1519,12 +1541,69 @@ function drawCalendar(
         }
       : options.mode === "year" || options.mode === "desk"
         ? { width: 1600, height: 1200 }
+        : options.mode === "stair"
+          ? { width: 1200, height: 1500 }
         : { width: 1600, height: 1100 };
   canvas.width = dimensions.width;
   canvas.height = dimensions.height;
 
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+
+  if (
+    options.sceneImage &&
+    (options.mode === "wall" ||
+      options.mode === "desk" ||
+      options.mode === "stair")
+  ) {
+    drawImageCover(
+      ctx,
+      options.sceneImage,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+    if (options.mode === "wall") {
+      const pageX = 270;
+      const pageY = 95;
+      const pageWidth = 660;
+      const pageHeight = 1040;
+      drawPage(ctx, pageX, pageY, pageWidth, pageHeight, options, options.month, true);
+      ctx.strokeStyle = options.style.ink;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(pageX + 80, pageY - 15);
+      ctx.lineTo(pageX + pageWidth - 80, pageY - 15);
+      ctx.stroke();
+    } else if (options.mode === "desk") {
+      const pageX = 480;
+      const pageY = 95;
+      const pageWidth = 640;
+      const pageHeight = 790;
+      ctx.fillStyle = "rgba(54, 42, 31, 0.32)";
+      ctx.beginPath();
+      ctx.moveTo(pageX + 38, pageY + pageHeight - 10);
+      ctx.lineTo(pageX + pageWidth / 2, pageY + pageHeight + 155);
+      ctx.lineTo(pageX + pageWidth - 38, pageY + pageHeight - 10);
+      ctx.closePath();
+      ctx.fill();
+      drawPage(ctx, pageX, pageY, pageWidth, pageHeight, options, options.month, true);
+    } else {
+      const pageX = 170;
+      const pageY = 100;
+      const pageWidth = 620;
+      const pageHeight = 990;
+      drawPage(ctx, pageX, pageY, pageWidth, pageHeight, options, options.month, true);
+      ctx.strokeStyle = "rgba(255,255,255,0.68)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(20, 650);
+      ctx.lineTo(980, 100);
+      ctx.stroke();
+    }
+    return;
+  }
 
   ctx.fillStyle = options.style.background;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -1682,6 +1761,45 @@ function drawCalendar(
       options.month,
       true
     );
+    return;
+  }
+
+  if (options.mode === "stair") {
+    const wall = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    wall.addColorStop(0, "#e9e1d7");
+    wall.addColorStop(1, "#c7b9aa");
+    ctx.fillStyle = wall;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "rgba(68, 52, 39, 0.12)";
+    ctx.fillRect(0, 1090, canvas.width, 410);
+    for (let step = 0; step < 6; step += 1) {
+      const x = 485 + step * 118;
+      const y = 1160 - step * 118;
+      ctx.fillStyle = step % 2 === 0 ? "#8f7764" : "#a58b76";
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 690, y - 64);
+      ctx.lineTo(x + 690, y - 5);
+      ctx.lineTo(x, y + 60);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#d9cabb";
+      ctx.fillRect(x, y + 60, 690, 118);
+    }
+    ctx.strokeStyle = "#5f554d";
+    ctx.lineWidth = 16;
+    ctx.beginPath();
+    ctx.moveTo(520, 1080);
+    ctx.lineTo(1180, 370);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(520, 1060);
+    ctx.lineTo(1180, 350);
+    ctx.stroke();
+    drawPage(ctx, 95, 120, 520, 990, options, options.month, true);
     return;
   }
 
@@ -1969,6 +2087,19 @@ export default function CalendarStudio() {
   const [customImageDataUrl, setCustomImageDataUrl] = useState<string | null>(
     null
   );
+  const [sceneImageDataUrl, setSceneImageDataUrl] = useState<string | null>(
+    null
+  );
+  const [sceneImage, setSceneImage] = useState<HTMLImageElement | null>(null);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiGenerationType, setAiGenerationType] = useState<"artwork" | "scene">(
+    "artwork"
+  );
+  const [sceneFormat, setSceneFormat] = useState<"wall" | "desk" | "stair">(
+    "wall"
+  );
+  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
+  const [generationNotice, setGenerationNotice] = useState<string | null>(null);
   const [isReadingCustomImage, setIsReadingCustomImage] = useState(false);
   const [selectedVisualId, setSelectedVisualId] = useState<string | null>(null);
   const [visualCategory, setVisualCategory] = useState<
@@ -2007,6 +2138,7 @@ export default function CalendarStudio() {
   });
   const imageSourceUrl =
     customImageDataUrl ?? selectedVisual?.src ?? null;
+  const sceneImageSourceUrl = sceneImageDataUrl;
   const duplicateSourceEvents = events.filter((item) => {
     const matchesYear = Number(item.date.slice(0, 4)) === duplicateSourceYear;
     return (
@@ -2152,6 +2284,30 @@ export default function CalendarStudio() {
   }, [imageSourceUrl]);
 
   useEffect(() => {
+    if (!sceneImageSourceUrl) {
+      setSceneImage(null);
+      return;
+    }
+
+    let active = true;
+    const nextImage = new window.Image();
+    nextImage.onload = () => {
+      if (active) setSceneImage(nextImage);
+    };
+    nextImage.onerror = () => {
+      if (active) {
+        setSceneImage(null);
+        setError("Impossible de charger l’image de scène générée.");
+      }
+    };
+    nextImage.src = sceneImageSourceUrl;
+
+    return () => {
+      active = false;
+    };
+  }, [sceneImageSourceUrl]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const holidays = getCalendarHolidays(
@@ -2164,6 +2320,7 @@ export default function CalendarStudio() {
       mode,
       style,
       image,
+      sceneImage,
       year,
       month,
       monthCount,
@@ -2180,6 +2337,7 @@ export default function CalendarStudio() {
     mode,
     style,
     image,
+    sceneImage,
     year,
     month,
     monthCount,
@@ -2264,6 +2422,114 @@ export default function CalendarStudio() {
     setSelectedVisualId(visualId);
   };
 
+  const handleGenerateImage = async () => {
+    const prompt = aiPrompt.trim();
+    if (prompt.length < 3 || prompt.length > 500) {
+      setError(
+        language === "fr"
+          ? "Le thème doit contenir entre 3 et 500 caractères."
+          : "The theme must be between 3 and 500 characters."
+      );
+      return;
+    }
+
+    const format = aiGenerationType === "scene" ? sceneFormat : mode;
+    setError(null);
+    setGenerationNotice(null);
+    setIsGeneratingImage(true);
+    try {
+      const response = await fetch("/api/generate-image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt,
+          format,
+          kind: aiGenerationType,
+        }),
+      });
+      const result: unknown = await response.json();
+      if (!isRecord(result)) {
+        throw new Error(
+          language === "fr"
+            ? "Réponse invalide du service d’image."
+            : "Invalid response from the image service."
+        );
+      }
+      if (!response.ok) {
+        throw new Error(
+          typeof result.error === "string"
+            ? result.error
+            : language === "fr"
+              ? "La génération a échoué. Réessayez plus tard."
+              : "Image generation failed. Please try again later."
+        );
+      }
+
+      if (
+        result.source === "ai" &&
+        typeof result.imageDataUrl === "string" &&
+        /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+          result.imageDataUrl
+        )
+      ) {
+        if (aiGenerationType === "scene") {
+          setSceneImageDataUrl(result.imageDataUrl);
+          setMode(format as PresentationMode);
+        } else {
+          if (result.imageDataUrl !== imageSourceUrl) setImage(null);
+          setCustomImageDataUrl(result.imageDataUrl);
+          setSelectedVisualId(null);
+          setSceneImageDataUrl(null);
+        }
+        setGenerationNotice(
+          language === "fr"
+            ? aiGenerationType === "scene"
+              ? "Scène photo générée et appliquée à l’aperçu."
+              : "Visuel photo généré et appliqué au calendrier."
+            : aiGenerationType === "scene"
+              ? "Photo scene generated and applied to the preview."
+              : "Photo artwork generated and applied to the calendar."
+        );
+        return;
+      }
+
+      if (
+        result.source === "local" &&
+        typeof result.visualId === "string" &&
+        calendarVisuals.some((visual) => visual.id === result.visualId)
+      ) {
+        if (aiGenerationType === "scene") setMode(format as PresentationMode);
+        setSceneImageDataUrl(null);
+        handleVisualSelect(result.visualId);
+        setGenerationNotice(
+          typeof result.message === "string"
+            ? result.message
+            : language === "fr"
+              ? "Aucune clé IA : un visuel intégré local a été appliqué."
+              : "No AI key configured: a built-in local visual was applied."
+        );
+        return;
+      }
+
+      throw new Error(
+        language === "fr"
+          ? "Le service n’a retourné aucun visuel exploitable."
+          : "The image service returned no usable image."
+      );
+    } catch (generationError) {
+      console.error("Could not generate calendar image:", generationError);
+      setError(
+        generationError instanceof Error
+          ? generationError.message
+          : language === "fr"
+            ? "La génération d’image a échoué."
+            : "Image generation failed."
+      );
+    } finally {
+      setIsGeneratingImage(false);
+    }
+  };
+
   const captureProjectState = (): CalendarProjectState => ({
     mode,
     styleId,
@@ -2280,6 +2546,7 @@ export default function CalendarStudio() {
     events,
     selectedVisualId,
     customImageDataUrl,
+    sceneImageDataUrl,
   });
 
   const persistSavedProjects = (nextProjects: SavedCalendarProject[]) => {
@@ -2313,6 +2580,7 @@ export default function CalendarStudio() {
       calendarVisuals.find((visual) => visual.id === state.selectedVisualId)
         ?.src ??
       null;
+    const nextSceneImageUrl = state.sceneImageDataUrl ?? null;
     if (nextVisualUrl !== imageSourceUrl || nextVisualUrl === null) {
       setImage(null);
     }
@@ -2331,6 +2599,7 @@ export default function CalendarStudio() {
     setEvents(state.events);
     setSelectedVisualId(state.selectedVisualId);
     setCustomImageDataUrl(state.customImageDataUrl);
+    setSceneImageDataUrl(nextSceneImageUrl);
     setEventDate(dateKey(state.year, 0, 1));
     setEventLabel("");
     setLastDuplication(null);
@@ -2855,6 +3124,7 @@ export default function CalendarStudio() {
           mode: task.mode,
           style,
           image,
+          sceneImage,
           year: task.year,
           month: task.month,
           monthCount: task.monthCount,
@@ -3982,6 +4252,105 @@ export default function CalendarStudio() {
             PNG, JPG ou WebP · 10 Mo maximum · traitement local
           </p>
         </div>
+
+        <fieldset className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/40 p-4">
+          <legend className="px-1 text-sm font-semibold text-stone-800">
+            {language === "fr" ? "Génération d’image par IA" : "AI image generation"}
+          </legend>
+          <p className="text-xs leading-relaxed text-stone-600">
+            {language === "fr"
+              ? "Créez un visuel photo ou une scène d’intérieur adaptée au calendrier. Sans clé IA, une illustration intégrée locale est appliquée automatiquement."
+              : "Create photo artwork or an interior scene for your calendar. Without an AI key, a built-in local illustration is applied automatically."}
+          </p>
+          <label className="block text-xs font-medium text-stone-600">
+            {language === "fr" ? "Type de génération" : "Generation type"}
+            <select
+              value={aiGenerationType}
+              onChange={(event) => {
+                if (
+                  event.target.value === "artwork" ||
+                  event.target.value === "scene"
+                ) {
+                  setAiGenerationType(event.target.value);
+                }
+              }}
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-sm text-stone-800"
+            >
+              <option value="artwork">
+                {language === "fr" ? "Visuel photo pour le calendrier" : "Photo artwork for the calendar"}
+              </option>
+              <option value="scene">
+                {language === "fr" ? "Scène photo en arrière-plan" : "Photographic scene background"}
+              </option>
+            </select>
+          </label>
+          {aiGenerationType === "scene" && (
+            <label className="block text-xs font-medium text-stone-600">
+              {language === "fr" ? "Mise en scène" : "Scene format"}
+              <select
+                value={sceneFormat}
+                onChange={(event) => {
+                  if (
+                    event.target.value === "wall" ||
+                    event.target.value === "desk" ||
+                    event.target.value === "stair"
+                  ) {
+                    setSceneFormat(event.target.value);
+                  }
+                }}
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-sm text-stone-800"
+              >
+                <option value="wall">{language === "fr" ? "Calendrier mural" : "Wall calendar"}</option>
+                <option value="desk">{language === "fr" ? "Calendrier de bureau" : "Desk calendar"}</option>
+                <option value="stair">{language === "fr" ? "Scène d’escalier" : "Staircase scene"}</option>
+              </select>
+            </label>
+          )}
+          <label className="block text-xs font-medium text-stone-600">
+            {language === "fr" ? "Thème ou description" : "Theme or description"}
+            <textarea
+              value={aiPrompt}
+              maxLength={500}
+              onChange={(event) => setAiPrompt(event.target.value)}
+              placeholder={
+                language === "fr"
+                  ? "Ex. intérieur moderne, lumière douce, bois clair et plantes"
+                  : "e.g. modern interior, soft light, pale wood and plants"
+              }
+              rows={3}
+              className="mt-1 w-full resize-y rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 outline-none focus:border-violet-600 focus:ring-2 focus:ring-violet-100"
+            />
+          </label>
+          <p className="text-[11px] leading-relaxed text-stone-500">
+            {language === "fr"
+              ? "Le thème, le type et le format sont envoyés au service IA lorsque vous lancez la génération. Vos images importées restent dans le navigateur. Les rendus reçus sont intégrés localement pour l’export PNG et l’impression."
+              : "The theme, generation type, and format are sent to the AI service when you generate. Uploaded images stay in your browser. Generated results are embedded locally for PNG export and printing."}
+          </p>
+          <button
+            type="button"
+            onClick={handleGenerateImage}
+            disabled={isGeneratingImage || isReadingCustomImage}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-800 px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-900 disabled:cursor-wait disabled:opacity-60"
+          >
+            <Icon icon="mdi:creation" className="h-5 w-5" />
+            {isGeneratingImage
+              ? language === "fr"
+                ? "Génération en cours…"
+                : "Generating…"
+              : language === "fr"
+                ? "Générer le visuel"
+                : "Generate image"}
+          </button>
+          {generationNotice && (
+            <p
+              role="status"
+              aria-live="polite"
+              className="rounded-lg bg-white px-3 py-2 text-xs leading-relaxed text-emerald-800"
+            >
+              {generationNotice}
+            </p>
+          )}
+        </fieldset>
 
         <fieldset className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4">
           <legend className="px-1 text-sm font-semibold text-stone-800">
