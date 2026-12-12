@@ -8,6 +8,7 @@ import {
   calendarVisuals,
   type CalendarVisualCategoryId,
 } from "@/lib/calendarVisuals";
+import { calendarPhotoPaths } from "@/lib/calendarPhotos";
 
 type PresentationMode =
   | "month"
@@ -902,10 +903,11 @@ function parseCalendarProjectState(
   if (
     sceneImageDataUrl !== null &&
     (typeof sceneImageDataUrl !== "string" ||
-      sceneImageDataUrl.length > MAX_FILE_SIZE * 1.4 + 1024 ||
-      !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(
-        sceneImageDataUrl
-      ))
+      (!calendarPhotoPaths.has(sceneImageDataUrl) &&
+        (sceneImageDataUrl.length > MAX_FILE_SIZE * 1.4 + 1024 ||
+          !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(
+            sceneImageDataUrl
+          ))))
   ) {
     return invalid("L’image de scène du projet est invalide.", "The project's scene image is invalid.");
   }
@@ -2669,10 +2671,28 @@ export default function CalendarStudio() {
 
       if (
         result.source === "local" &&
+        aiGenerationType === "scene" &&
+        typeof result.sceneImageUrl === "string" &&
+        calendarPhotoPaths.has(result.sceneImageUrl)
+      ) {
+        setSceneImageDataUrl(result.sceneImageUrl);
+        setMode(format as PresentationMode);
+        setGenerationNotice(
+          typeof result.message === "string"
+            ? result.message
+            : language === "fr"
+              ? "Une photographie locale a été appliquée à la scène."
+              : "A local photograph was applied to the scene."
+        );
+        return;
+      }
+
+      if (
+        result.source === "local" &&
+        aiGenerationType === "artwork" &&
         typeof result.visualId === "string" &&
         calendarVisuals.some((visual) => visual.id === result.visualId)
       ) {
-        if (aiGenerationType === "scene") setMode(format as PresentationMode);
         setSceneImageDataUrl(null);
         handleVisualSelect(result.visualId);
         setGenerationNotice(
@@ -4339,7 +4359,7 @@ export default function CalendarStudio() {
             Visuels intégrés · {calendarVisuals.length}
           </legend>
           <p className="mb-3 mt-1 text-xs text-stone-500">
-            Illustrations vectorielles locales, prêtes à utiliser sur tous les formats.
+            Illustrations vectorielles et photographies réelles locales, prêtes à utiliser sur tous les formats.
           </p>
           <label className="relative mb-3 block">
             <Icon
@@ -4459,8 +4479,8 @@ export default function CalendarStudio() {
           </legend>
           <p className="text-xs leading-relaxed text-stone-600">
             {language === "fr"
-              ? "Créez un visuel photo ou une scène d’intérieur adaptée au calendrier. Sans clé IA, une illustration intégrée locale est appliquée automatiquement."
-              : "Create photo artwork or an interior scene for your calendar. Without an AI key, a built-in local illustration is applied automatically."}
+              ? "Créez un visuel photo ou une scène adaptée au calendrier. Sans clé IA, une photographie locale est appliquée automatiquement."
+              : "Create photo artwork or a scene for your calendar. Without an AI key, a local photograph is applied automatically."}
           </p>
           <label className="block text-xs font-medium text-stone-600">
             {language === "fr" ? "Type de génération" : "Generation type"}

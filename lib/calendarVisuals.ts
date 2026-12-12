@@ -1,3 +1,5 @@
+import { calendarPhotoVisuals } from "./calendarPhotos";
+
 export const calendarVisualCategories = [
   { id: "seasons", label: "Mois & saisons" },
   { id: "landscapes", label: "Nature & paysages" },
@@ -321,4 +323,4 @@ function generateVisuals(): CalendarVisual[] {
   );
 }
 
-export const calendarVisuals = generateVisuals();
+export const calendarVisuals = [...generateVisuals(), ...calendarPhotoVisuals];

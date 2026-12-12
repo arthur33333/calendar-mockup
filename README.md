@@ -97,7 +97,10 @@ For Cloudflare deployments, add it as a Worker secret with
 `npx wrangler secret put OPENAI_API_KEY`; do not commit the key to the repository.
 
 When no key is configured, or the image service is unavailable, the studio
-automatically applies a built-in local illustration. Uploaded images are never
+automatically applies a real local photograph from `public/photos/`. These
+same-origin files are composited by Canvas, so PNG export and printing do not
+depend on cross-origin image access. Photo sources and licenses are listed in
+[public/photos/ATTRIBUTION.md](public/photos/ATTRIBUTION.md). Uploaded images are never
 sent to the image provider. When AI generation is explicitly started, the
 entered prompt, generation type, selected rendering style, and presentation
 format are sent to OpenAI to create the image.

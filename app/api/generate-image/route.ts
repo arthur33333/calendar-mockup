@@ -1,4 +1,5 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { calendarPhotoById } from "@/lib/calendarPhotos";
 
 export const dynamic = "force-dynamic";
 
@@ -44,21 +45,32 @@ const formatDescriptions: Record<CalendarFormat, string> = {
 };
 
 const fallbackVisualIds: Record<CalendarFormat, string> = {
-  month: "seasons-01-01",
-  spread: "botanical-02-01",
-  pack: "lifestyle-05-01",
-  wall: "landscapes-01-01",
-  desk: "lifestyle-01-01",
-  stair: "seasons-06-02",
-  year: "geometry-02-01",
-  week: "botanical-04-01",
+  month: "photo-spring-meadow",
+  spread: "photo-napali-coast",
+  pack: "photo-working-space",
+  wall: "photo-spring-flowers",
+  desk: "photo-desks-cubicles",
+  stair: "photo-staircase-bgk",
+  year: "photo-winter-forest",
+  week: "photo-rhossili-coast",
 };
 
 const fallbackStyleVisualIds: Record<AiRenderStyle, string> = {
-  photorealistic: "landscapes-01-01",
-  editorial: "lifestyle-05-01",
-  studio: "geometry-02-01",
-  "warm-interior": "lifestyle-01-01",
+  photorealistic: "photo-napali-coast",
+  editorial: "photo-spring-flowers",
+  studio: "photo-working-space",
+  "warm-interior": "photo-interior-rostov",
+};
+
+const fallbackSceneVisualIds: Record<CalendarFormat, string> = {
+  month: "photo-interior-rostov",
+  spread: "photo-working-space",
+  pack: "photo-interior-rostov",
+  wall: "photo-interior-rostov",
+  desk: "photo-desks-cubicles",
+  stair: "photo-staircase-bgk",
+  year: "photo-spring-meadow",
+  week: "photo-working-space",
 };
 
 const renderStyleDescriptions: Record<AiRenderStyle, string> = {
@@ -140,9 +152,31 @@ async function readJsonBody(request: Request): Promise<JsonBodyResult> {
 function fallbackResponse(
   format: CalendarFormat,
   style: AiRenderStyle,
+  kind: GenerationKind,
   language: "fr" | "en",
   reason?: "missing-key" | "service-error"
 ) {
+  const message =
+    reason === "service-error"
+      ? localized(
+          language,
+          "Génération IA indisponible : une photographie locale est utilisée.",
+          "AI generation is unavailable: a local photograph is being used."
+        )
+      : localized(
+          language,
+          "Aucune clé IA configurée : une photographie locale est utilisée.",
+          "No AI key configured: a local photograph is being used."
+        );
+  if (kind === "scene") {
+    const photo = calendarPhotoById.get(fallbackSceneVisualIds[format]);
+    if (!photo) throw new Error("Missing local fallback scene photograph.");
+    return Response.json(
+      { source: "local", sceneImageUrl: photo.src, message },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   return Response.json(
     {
       source: "local",
@@ -150,18 +184,7 @@ function fallbackResponse(
         style === "photorealistic"
           ? fallbackVisualIds[format]
           : fallbackStyleVisualIds[style],
-      message:
-        reason === "service-error"
-          ? localized(
-              language,
-              "Génération IA indisponible : une illustration locale est utilisée.",
-              "AI generation is unavailable: a local illustration is being used."
-            )
-          : localized(
-              language,
-              "Aucune clé IA configurée : une illustration locale est utilisée.",
-              "No AI key configured: a local illustration is being used."
-            ),
+      message,
     },
     { headers: { "Cache-Control": "no-store" } }
   );
@@ -284,6 +307,7 @@ export async function POST(request: Request) {
     return fallbackResponse(
       input.format,
       input.style,
+      input.kind,
       input.language,
       "missing-key"
     );
@@ -326,6 +350,7 @@ export async function POST(request: Request) {
       return fallbackResponse(
         input.format,
         input.style,
+        input.kind,
         input.language,
         "service-error"
       );
@@ -340,6 +365,7 @@ export async function POST(request: Request) {
       return fallbackResponse(
         input.format,
         input.style,
+        input.kind,
         input.language,
         "service-error"
       );
@@ -355,6 +381,7 @@ export async function POST(request: Request) {
       return fallbackResponse(
         input.format,
         input.style,
+        input.kind,
         input.language,
         "service-error"
       );
@@ -372,6 +399,7 @@ export async function POST(request: Request) {
     return fallbackResponse(
       input.format,
       input.style,
+      input.kind,
       input.language,
       "service-error"
     );
