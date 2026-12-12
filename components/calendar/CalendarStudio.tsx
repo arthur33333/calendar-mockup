@@ -68,6 +68,26 @@ interface CalendarProjectState {
   customImageDataUrl: string | null;
 }
 
+interface CalendarStudioPreset {
+  id: string;
+  titleFr: string;
+  titleEn: string;
+  descriptionFr: string;
+  descriptionEn: string;
+  state: CalendarProjectState;
+}
+
+interface PresetEventTemplate {
+  month: number;
+  day: number;
+  label: string;
+  color: CalendarEventColor;
+}
+
+type CalendarPresetOptions = Partial<
+  Omit<CalendarProjectState, "events">
+> & { events?: PresetEventTemplate[] };
+
 interface SavedCalendarProject {
   id: string;
   name: string;
@@ -212,6 +232,210 @@ const styles: {
     accent: "#596b9b",
     muted: "#aeb7ca",
   },
+];
+
+function createCalendarPreset(
+  id: string,
+  titleFr: string,
+  titleEn: string,
+  descriptionFr: string,
+  descriptionEn: string,
+  options: CalendarPresetOptions
+): CalendarStudioPreset {
+  const { events: eventTemplates = [], ...overrides } = options;
+  const state: Omit<CalendarProjectState, "events"> = {
+    mode: "month",
+    styleId: "botanical",
+    year: 2027,
+    month: 0,
+    monthCount: 1,
+    printPaper: "A4",
+    printOrientation: "portrait",
+    language: "fr",
+    weekStartsOn: 1,
+    showHolidays: false,
+    holidayRegion: "fr",
+    title: titleFr,
+    selectedVisualId: null,
+    customImageDataUrl: null,
+    ...overrides,
+  };
+  return {
+    id,
+    titleFr,
+    titleEn,
+    descriptionFr,
+    descriptionEn,
+    state: {
+      ...state,
+      events: eventTemplates.map((event, index) => ({
+        id: `preset-${id}-${index + 1}`,
+        date: dateKey(state.year, event.month, event.day),
+        label: event.label,
+        color: event.color,
+      })),
+    },
+  };
+}
+
+const calendarPresets: CalendarStudioPreset[] = [
+  createCalendarPreset(
+    "wall-2027",
+    "Calendrier mural 2027",
+    "2027 Wall Calendar",
+    "Botanique, jours fériés français et repères saisonniers.",
+    "Botanical artwork, French holidays, and seasonal reminders.",
+    {
+      mode: "wall",
+      styleId: "botanical",
+      year: 2027,
+      month: 0,
+      title: "Les saisons 2027",
+      selectedVisualId: "seasons-01-01",
+      showHolidays: true,
+      events: [
+        { month: 0, day: 6, label: "Galette des rois", color: "amber" },
+        { month: 2, day: 20, label: "Premier jour du printemps", color: "green" },
+      ],
+    }
+  ),
+  createCalendarPreset(
+    "desk-minimal",
+    "Calendrier de bureau minimaliste",
+    "Minimal Desk Calendar",
+    "Format chevalet, lignes épurées et rendez-vous personnels.",
+    "Desk-stand layout, clean lines, and personal appointments.",
+    {
+      mode: "desk",
+      styleId: "midnight",
+      year: 2027,
+      month: 3,
+      title: "Notes & rendez-vous",
+      selectedVisualId: "geometry-03-02",
+      printPaper: "Letter",
+      printOrientation: "landscape",
+      events: [
+        { month: 3, day: 7, label: "Rendez-vous", color: "blue" },
+        { month: 3, day: 22, label: "Idée à retenir", color: "violet" },
+      ],
+    }
+  ),
+  createCalendarPreset(
+    "year-at-a-glance",
+    "Vue annuelle · 12 mois",
+    "Year at a Glance · 12 Months",
+    "Toute l’année, avec repères France / États-Unis et vue imprimable.",
+    "A full-year overview with France / US holidays and print layout.",
+    {
+      mode: "year",
+      styleId: "terracotta",
+      year: 2027,
+      month: -1,
+      monthCount: 12,
+      title: "Une année à votre image",
+      selectedVisualId: "landscapes-01-01",
+      printPaper: "A4",
+      printOrientation: "landscape",
+      weekStartsOn: 0,
+      showHolidays: true,
+      holidayRegion: "both",
+      events: [
+        { month: 0, day: 8, label: "Reprise des projets", color: "coral" },
+        { month: 8, day: 1, label: "Rentrée", color: "blue" },
+      ],
+    }
+  ),
+  createCalendarPreset(
+    "weekly-organizer",
+    "Semainier / agenda",
+    "Weekly Planner",
+    "Une semaine d’organisation, avec tâches et priorités.",
+    "A weekly planning page for tasks and priorities.",
+    {
+      mode: "week",
+      styleId: "botanical",
+      year: 2027,
+      month: 5,
+      title: "Ma semaine organisée",
+      selectedVisualId: "lifestyle-02-01",
+      weekStartsOn: 1,
+      events: [
+        { month: 5, day: 1, label: "Planifier la semaine", color: "green" },
+        { month: 5, day: 3, label: "Priorité", color: "coral" },
+      ],
+    }
+  ),
+  createCalendarPreset(
+    "seasonal-presentation",
+    "Pack de présentation saisonnier",
+    "Seasonal Presentation Pack",
+    "Composition éditoriale autour des couleurs d’automne.",
+    "An editorial composition in warm autumn colors.",
+    {
+      mode: "pack",
+      styleId: "terracotta",
+      year: 2027,
+      month: 8,
+      title: "L’automne en couleurs",
+      selectedVisualId: "seasons-06-01",
+      showHolidays: true,
+      holidayRegion: "fr",
+      events: [
+        { month: 8, day: 22, label: "Équinoxe d’automne", color: "amber" },
+        { month: 9, day: 31, label: "Halloween", color: "coral" },
+      ],
+    }
+  ),
+  createCalendarPreset(
+    "a4-quarter",
+    "Édition impression A4 · trimestre",
+    "A4 Print Edition · Quarter",
+    "Trois pages mensuelles en portrait, prêtes à imprimer.",
+    "Three portrait monthly pages, ready to print.",
+    {
+      mode: "month",
+      styleId: "botanical",
+      year: 2027,
+      month: 9,
+      monthCount: 3,
+      title: "Les beaux jours",
+      selectedVisualId: "botanical-04-02",
+      printPaper: "A4",
+      printOrientation: "portrait",
+      showHolidays: true,
+      holidayRegion: "fr",
+      events: [
+        { month: 9, day: 31, label: "Halloween", color: "coral" },
+        { month: 10, day: 20, label: "Préparer les fêtes", color: "amber" },
+      ],
+    }
+  ),
+  createCalendarPreset(
+    "letter-half-year",
+    "Édition Letter · semestre",
+    "Letter Edition · Half Year",
+    "Six mois en paysage, en anglais, avec jours fériés américains.",
+    "Six landscape months in English, with US public holidays.",
+    {
+      mode: "spread",
+      styleId: "midnight",
+      year: 2027,
+      month: 6,
+      monthCount: 6,
+      title: "Summer & beyond",
+      selectedVisualId: "landscapes-05-02",
+      printPaper: "Letter",
+      printOrientation: "landscape",
+      language: "en",
+      weekStartsOn: 0,
+      showHolidays: true,
+      holidayRegion: "us",
+      events: [
+        { month: 6, day: 4, label: "Summer picnic", color: "amber" },
+        { month: 10, day: 25, label: "Thanksgiving dinner", color: "coral" },
+      ],
+    }
+  ),
 ];
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -2114,6 +2338,23 @@ export default function CalendarStudio() {
     setEventNotice(null);
   };
 
+  const handleApplyPreset = (preset: CalendarStudioPreset) => {
+    const presetTitle =
+      language === "fr" ? preset.titleFr : preset.titleEn;
+    const nextState: CalendarProjectState = {
+      ...preset.state,
+      events: mergeCalendarEvents(events, preset.state.events),
+    };
+    applyProjectState(nextState);
+    setLoadedProjectId(null);
+    setProjectName(presetTitle);
+    setProjectNotice(
+      language === "fr"
+        ? `Préréglage « ${presetTitle} » appliqué. Vos événements existants sont conservés.`
+        : `Preset “${presetTitle}” applied. Existing events were kept.`
+    );
+  };
+
   const handleSaveProject = () => {
     const name = projectName.trim();
     if (name.length === 0 || name.length > 60) {
@@ -2743,6 +2984,75 @@ export default function CalendarStudio() {
             Personnalisez votre création, le résultat se met à jour en direct.
           </p>
         </div>
+
+        <fieldset className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+          <legend className="px-1 text-sm font-semibold text-stone-800">
+            {language === "fr" ? "Préréglages prêts à l’emploi" : "Ready-made presets"}
+          </legend>
+          <p className="text-xs text-stone-600">
+            {language === "fr"
+              ? "Appliquez une configuration complète, puis personnalisez-la librement."
+              : "Apply a complete setup, then customize it freely."}
+          </p>
+          <div className="grid max-h-96 grid-cols-2 gap-2 overflow-y-auto pr-1">
+            {calendarPresets.map((preset) => {
+              const visual = calendarVisuals.find(
+                (item) => item.id === preset.state.selectedVisualId
+              );
+              const title =
+                language === "fr" ? preset.titleFr : preset.titleEn;
+              const description =
+                language === "fr"
+                  ? preset.descriptionFr
+                  : preset.descriptionEn;
+              const format = modes.find(
+                (item) => item.id === preset.state.mode
+              );
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleApplyPreset(preset)}
+                  aria-label={
+                    language === "fr"
+                      ? `Appliquer le préréglage ${title}`
+                      : `Apply ${title} preset`
+                  }
+                  title={description}
+                  className="group overflow-hidden rounded-lg border border-stone-200 bg-white text-left transition hover:border-emerald-600 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                >
+                  {visual && (
+                    <span className="relative block aspect-[3/2] overflow-hidden bg-stone-100">
+                      <Image
+                        src={visual.src}
+                        alt=""
+                        width={360}
+                        height={240}
+                        unoptimized
+                        className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                      />
+                    </span>
+                  )}
+                  <span className="block p-2">
+                    <span className="block text-xs font-semibold leading-tight text-stone-800">
+                      {title}
+                    </span>
+                    <span className="mt-1 block line-clamp-2 text-[10px] leading-snug text-stone-500">
+                      {description}
+                    </span>
+                    <span className="mt-1.5 flex items-center gap-1 text-[10px] font-medium text-emerald-800">
+                      <Icon
+                        icon={format?.icon ?? "mdi:calendar"}
+                        className="h-3.5 w-3.5"
+                      />
+                      {format?.title}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
 
         <fieldset className="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4">
           <legend className="px-1 text-sm font-semibold text-stone-800">
