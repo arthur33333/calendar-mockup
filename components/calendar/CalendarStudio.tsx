@@ -33,6 +33,14 @@ interface CalendarEvent {
   color: CalendarEventColor;
 }
 
+interface CalendarEventExport {
+  format: "calendar-studio-events";
+  version: 1;
+  exportedAt: string;
+  selectedYear: number;
+  events: (CalendarEvent & { colorHex: string })[];
+}
+
 interface CalendarHoliday {
   date: string;
   label: string;
@@ -53,6 +61,8 @@ const eventColors: {
 ];
 
 const EVENT_STORAGE_KEY = "calendar-studio-events-v1";
+const MAX_EVENT_IMPORT_SIZE = 5 * 1024 * 1024;
+const MAX_IMPORTED_EVENTS = 10000;
 
 const modes: {
   id: PresentationMode;
@@ -215,6 +225,128 @@ function isStoredCalendarEvent(value: unknown): value is CalendarEvent {
     date.getMonth() === month - 1 &&
     date.getDate() === day
   );
+}
+
+function parseCalendarEventExport(
+  value: unknown,
+  language: CalendarLanguage
+): CalendarEvent[] {
+  const invalid = (fr: string, en: string): never => {
+    throw new Error(language === "fr" ? fr : en);
+  };
+
+  if (typeof value !== "object" || value === null) {
+    return invalid("Le document JSON doit être un objet d’export.", "The JSON document must be an export object.");
+  }
+
+  const data = value as Record<string, unknown>;
+  if (data.format !== "calendar-studio-events") {
+    return invalid(
+      "Le champ « format » n’identifie pas un export du studio.",
+      "The “format” field does not identify a studio export."
+    );
+  }
+  if (data.version !== 1) {
+    return invalid(
+      "Cette version du fichier JSON n’est pas prise en charge.",
+      "This JSON file version is not supported."
+    );
+  }
+  if (
+    typeof data.exportedAt !== "string" ||
+    !Number.isFinite(Date.parse(data.exportedAt))
+  ) {
+    return invalid(
+      "La métadonnée « exportedAt » est absente ou invalide.",
+      "The “exportedAt” metadata is missing or invalid."
+    );
+  }
+  if (
+    typeof data.selectedYear !== "number" ||
+    !Number.isInteger(data.selectedYear) ||
+    data.selectedYear < 1 ||
+    data.selectedYear > 9999
+  ) {
+    return invalid(
+      "La métadonnée « selectedYear » est invalide.",
+      "The “selectedYear” metadata is invalid."
+    );
+  }
+  if (!Array.isArray(data.events)) {
+    return invalid("Le champ « events » doit être une liste.", "The “events” field must be an array.");
+  }
+  if (data.events.length > MAX_IMPORTED_EVENTS) {
+    return invalid(
+      `Le fichier dépasse la limite de ${MAX_IMPORTED_EVENTS} événements.`,
+      `The file exceeds the limit of ${MAX_IMPORTED_EVENTS} events.`
+    );
+  }
+
+  const events: CalendarEvent[] = [];
+  const ids = new Set<string>();
+  for (const [index, item] of data.events.entries()) {
+    if (!isStoredCalendarEvent(item)) {
+      return invalid(
+        `L’événement ${index + 1} contient des champs invalides.`,
+        `Event ${index + 1} contains invalid fields.`
+      );
+    }
+    if (item.id.trim().length === 0 || item.id.length > 120) {
+      return invalid(
+        `L’identifiant de l’événement ${index + 1} est invalide.`,
+        `The ID for event ${index + 1} is invalid.`
+      );
+    }
+    if (item.label.length > 80) {
+      return invalid(
+        `Le libellé de l’événement ${index + 1} dépasse 80 caractères.`,
+        `The label for event ${index + 1} exceeds 80 characters.`
+      );
+    }
+    if (ids.has(item.id)) {
+      return invalid(
+        `L’identifiant « ${item.id} » apparaît plusieurs fois.`,
+        `The ID “${item.id}” appears more than once.`
+      );
+    }
+    ids.add(item.id);
+    events.push({
+      id: item.id,
+      date: item.date,
+      label: item.label,
+      color: item.color,
+    });
+  }
+
+  return events.sort((left, right) => left.date.localeCompare(right.date));
+}
+
+function mergeCalendarEvents(
+  existing: CalendarEvent[],
+  imported: CalendarEvent[]
+): CalendarEvent[] {
+  const merged = [...existing];
+  const ids = new Set(existing.map((event) => event.id));
+  const identities = new Set(
+    existing.map((event) => JSON.stringify([event.date, event.label, event.color]))
+  );
+
+  imported.forEach((event) => {
+    const identity = JSON.stringify([event.date, event.label, event.color]);
+    if (identities.has(identity)) return;
+
+    let id = event.id;
+    let suffix = 1;
+    while (ids.has(id)) {
+      id = `${event.id}-import-${suffix}`;
+      suffix += 1;
+    }
+    ids.add(id);
+    identities.add(identity);
+    merged.push({ ...event, id });
+  });
+
+  return merged.sort((left, right) => left.date.localeCompare(right.date));
 }
 
 function getFranceHolidays(
@@ -1247,10 +1379,14 @@ export default function CalendarStudio() {
   const [title, setTitle] = useState("Mon calendrier");
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [eventStorageReady, setEventStorageReady] = useState(false);
+  const [eventImportMode, setEventImportMode] = useState<"merge" | "replace">(
+    "merge"
+  );
   const [eventDate, setEventDate] = useState("2027-01-01");
   const [eventLabel, setEventLabel] = useState("");
   const [eventColor, setEventColor] =
     useState<CalendarEventColor>("coral");
+  const [eventNotice, setEventNotice] = useState<string | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [selectedVisualId, setSelectedVisualId] = useState<string | null>(null);
   const [visualCategory, setVisualCategory] = useState<
@@ -1260,6 +1396,7 @@ export default function CalendarStudio() {
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
+  const importFileRef = useRef<HTMLInputElement>(null);
 
   const style = styles.find((item) => item.id === styleId) ?? styles[0];
   const monthNames = getMonthNames(language);
@@ -1451,6 +1588,96 @@ export default function CalendarStudio() {
         .sort((left, right) => left.date.localeCompare(right.date))
     );
     setEventLabel("");
+  };
+
+  const handleExportEvents = () => {
+    setError(null);
+    setEventNotice(null);
+
+    try {
+      const payload: CalendarEventExport = {
+        format: "calendar-studio-events",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        selectedYear: year,
+        events: events.map((item) => ({
+          ...item,
+          colorHex: getEventColor(item.color),
+        })),
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `calendar-events-${year}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setEventNotice(
+        language === "fr"
+          ? "Export JSON téléchargé."
+          : "JSON export downloaded."
+      );
+    } catch (exportError) {
+      console.error("Could not export calendar events:", exportError);
+      setError(
+        language === "fr"
+          ? "Impossible d’exporter les événements en JSON."
+          : "Could not export events as JSON."
+      );
+    }
+  };
+
+  const handleImportEvents = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setError(null);
+    setEventNotice(null);
+    if (file.size > MAX_EVENT_IMPORT_SIZE) {
+      setError(
+        language === "fr"
+          ? "Le fichier JSON dépasse la limite de 5 Mo."
+          : "The JSON file exceeds the 5 MB limit."
+      );
+      return;
+    }
+
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      const importedEvents = parseCalendarEventExport(parsed, language);
+      if (eventImportMode === "replace") {
+        setEvents(importedEvents);
+      } else {
+        setEvents((current) => mergeCalendarEvents(current, importedEvents));
+      }
+      setEventNotice(
+        eventImportMode === "merge"
+          ? language === "fr"
+            ? "Fusion terminée. Les doublons sont ignorés."
+            : "Merge complete. Duplicate events are skipped."
+          : language === "fr"
+            ? `Liste remplacée par ${importedEvents.length} événement(s).`
+            : `Event list replaced with ${importedEvents.length} event(s).`
+      );
+    } catch (importError) {
+      console.error("Could not import calendar events:", importError);
+      const detail =
+        importError instanceof Error
+          ? importError.message
+          : language === "fr"
+            ? "Le contenu du fichier est invalide."
+            : "The file contents are invalid.";
+      setError(
+        language === "fr"
+          ? `Import JSON impossible : ${detail}`
+          : `JSON import failed: ${detail}`
+      );
+    }
   };
 
   const handleExport = () => {
@@ -1917,6 +2144,61 @@ export default function CalendarStudio() {
                 </li>
               ))}
             </ul>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={handleExportEvents}
+              className="rounded-lg border border-stone-300 px-2 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+            >
+              {language === "fr" ? "Exporter JSON" : "Export JSON"}
+            </button>
+            <button
+              type="button"
+              onClick={() => importFileRef.current?.click()}
+              className="rounded-lg border border-emerald-800 px-2 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-50"
+            >
+              {language === "fr" ? "Importer JSON" : "Import JSON"}
+            </button>
+          </div>
+          <label className="block text-xs font-medium text-stone-600">
+            {language === "fr" ? "Comportement à l’import" : "Import behavior"}
+            <select
+              value={eventImportMode}
+              onChange={(event) => {
+                if (
+                  event.target.value === "merge" ||
+                  event.target.value === "replace"
+                ) {
+                  setEventImportMode(event.target.value);
+                }
+              }}
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-2 py-2 text-xs text-stone-800"
+            >
+              <option value="merge">
+                {language === "fr"
+                  ? "Fusionner (éviter les doublons)"
+                  : "Merge (skip duplicates)"}
+              </option>
+              <option value="replace">
+                {language === "fr" ? "Remplacer la liste actuelle" : "Replace current list"}
+              </option>
+            </select>
+          </label>
+          <input
+            ref={importFileRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportEvents}
+            className="hidden"
+          />
+          {eventNotice && (
+            <p
+              role="status"
+              className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800"
+            >
+              {eventNotice}
+            </p>
           )}
         </fieldset>
 
